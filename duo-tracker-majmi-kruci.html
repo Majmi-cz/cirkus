@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Majmi & Kruci — Duo cirkus</title>
+<style>
+:root{--ink:#30243c;--paper:#fff9e9;--pink:#ff8fab;--yellow:#ffe36e;--blue:#8edcf0;--mint:#a8e6cf;--purple:#cdb4db;--red:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font-family:"Trebuchet MS",system-ui,sans-serif;background-color:#f8e9d2;background-image:radial-gradient(#d7bfa2 1.2px,transparent 1.2px);background-size:18px 18px}
+.wrap{max-width:1080px;margin:auto;padding:25px 18px 60px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px}.logo{font-weight:1000;letter-spacing:.08em;background:var(--yellow);border:3px solid var(--ink);padding:8px 13px;border-radius:12px;box-shadow:4px 4px 0 var(--ink);transform:rotate(-2deg)}.pill{background:white;border:2px solid var(--ink);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:900}
+.hero{text-align:center;padding:35px 10px 24px}.hero .eyebrow{font-weight:900;letter-spacing:.18em;font-size:12px}.hero h1{font-size:clamp(38px,8vw,76px);line-height:.95;margin:13px 0;text-shadow:3px 3px 0 white,-2px -2px 0 white;letter-spacing:-.06em}.hero h1 span{color:#f05d83}.hero p{font-weight:700;margin:0}
+.sticker{display:inline-block;background:var(--pink);border:3px solid var(--ink);border-radius:12px;padding:7px 12px;font-weight:1000;transform:rotate(3deg);box-shadow:3px 3px 0 var(--ink)}
+.players{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}.card,.panel{background:var(--paper);border:3px solid var(--ink);border-radius:20px;box-shadow:6px 6px 0 var(--ink);padding:18px;position:relative}.card:nth-child(1){background:#e5f7ff;transform:rotate(-.7deg)}.card:nth-child(2){background:#fff0f4;transform:rotate(.7deg)}
+.playerhead{display:flex;justify-content:space-between;align-items:center;gap:8px}.playername{font-size:22px;font-weight:1000}.sub{font-size:11px;font-weight:900;letter-spacing:.1em;opacity:.65}.rank{font-size:27px;font-weight:1000;margin:16px 0 3px}.rank small{font-size:12px}.stats{display:flex;gap:15px;font-size:13px;font-weight:800}.quip{margin-top:14px;background:white;border:2px dashed var(--ink);border-radius:12px;padding:10px;font-size:13px;font-weight:800;min-height:44px}
+h2{font-size:21px;margin:0}.sectionhead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:32px 0 14px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.metric{border:3px solid var(--ink);border-radius:16px;padding:14px;background:white;box-shadow:4px 4px 0 var(--ink)}.metric:nth-child(1){background:var(--yellow)}.metric:nth-child(2){background:var(--mint)}.metric:nth-child(3){background:var(--blue)}.metric:nth-child(4){background:var(--pink)}.metric label{font-size:12px;font-weight:900}.metric strong{display:block;font-size:30px;font-weight:1000}
+.roast{border:3px solid var(--ink);border-radius:20px;background:#fff2a8;box-shadow:6px 6px 0 var(--ink);padding:17px;display:flex;gap:13px;align-items:center}.roast .face{font-size:42px;line-height:1}.roast strong{display:block;font-size:16px;margin-bottom:3px}.roast p{margin:0;font-weight:700}
+.toolbar{display:flex;flex-wrap:wrap;gap:9px}.btn{border:3px solid var(--ink);border-radius:12px;background:white;color:var(--ink);font:900 13px inherit;padding:10px 14px;cursor:pointer;box-shadow:3px 3px 0 var(--ink);font-family:inherit}.btn:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}.btn.primary{background:var(--yellow)}.panel{margin-top:14px}.formgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.field label{display:block;font-size:12px;font-weight:900;margin-bottom:5px}input,select{width:100%;padding:10px;border:2px solid var(--ink);border-radius:10px;background:white;color:var(--ink);font:inherit;font-size:14px}input:focus,select:focus{outline:3px solid var(--blue)}
+.tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:560px}th,td{text-align:left;padding:11px 9px;border-bottom:2px dashed #d9cdbb;font-size:13px;font-weight:700}th{font-size:11px;text-transform:uppercase;opacity:.65}.win{color:#16845d}.loss{color:#d93c58}.empty{text-align:center;padding:22px;color:#786b7b}.note{font-size:12px;line-height:1.5;font-weight:700;opacity:.72}.mini{font-size:11px;font-weight:800;opacity:.65}
+@media(max-width:680px){.players{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}.formgrid{grid-template-columns:repeat(2,1fr)}.top{align-items:flex-start}}
+@media(max-width:420px){.formgrid{grid-template-columns:1fr}.hero{padding-top:27px}}
+</style></head>
+<body><main class="wrap">
+<div class="top"><div class="logo">DUO CIRKUS™</div><div class="pill">EUNE · MAJMI + KRUCI</div></div>
+<header class="hero"><div class="eyebrow">DVA HRÁČI. JEDEN MOZEK. A TEN JE AFK.</div><h1>MAJMI <span>×</span> KRUCI</h1><p>Oficiální evidence vašich esportových omylů.</p><div style="margin-top:18px"><span class="sticker">PROSÍME, NEFEEDUJTE</span></div></header>
+<div class="players">
+<article class="card"><div class="playerhead"><div><div class="sub">HRÁČ Č. 1 · EUNE</div><div class="playername">Majmi#czech</div></div><span style="font-size:32px">🤡</span></div><div class="rank" id="rank1">Unranked <small>(zatím se drží)</small></div><div class="stats"><span>🟢 <b id="p1w">0</b> výher</span><span>🔴 <b id="p1l">0</b> proher</span><span>🎯 <b id="p1wr">—</b></span></div><div class="quip" id="quip1">Majmi zatím nic nepokazil. Podezřelé.</div></article>
+<article class="card"><div class="playerhead"><div><div class="sub">HRÁČ Č. 2 · EUNE</div><div class="playername">Kruci#Pisek</div></div><span style="font-size:32px">🦆</span></div><div class="rank" id="rank2">Unranked <small>(kachna čeká)</small></div><div class="stats"><span>🟢 <b id="p2w">0</b> výher</span><span>🔴 <b id="p2l">0</b> proher</span><span>🎯 <b id="p2wr">—</b></span></div><div class="quip" id="quip2">Kruci zatím neudělal nic podezřelého. Kachna sleduje.</div></article>
+</div>
+<div class="sectionhead"><h2>📊 Statistiky vašeho trápení</h2><span class="pill">ŽÁDNÝ SOUD. JEN DATA.</span></div>
+<div class="metrics"><div class="metric"><label>ODEHRÁNO SPOLU</label><strong id="total">0</strong></div><div class="metric"><label>WINRATE</label><strong id="wr">—</strong></div><div class="metric"><label>VÝHRY 🎉</label><strong id="wins">0</strong></div><div class="metric"><label>PROHRY 🤡</label><strong id="losses">0</strong></div></div>
+<div class="sectionhead"><h2>📢 Automatický výsměch</h2><span class="pill">AI ROAST: NEMÁ MILOST</span></div>
+<div class="roast"><div class="face" id="roastFace">🎤</div><div><strong id="roastTitle">Zatím jste oba podezřele čistí.</strong><p id="roastText">Přidejte zápasy a systém začne dokumentovat vaše selhání.</p></div></div>
+<div class="sectionhead"><h2>🧾 Zápasová kronika</h2><span class="pill">RUČNÍ ZÁPIS</span></div>
+<div class="toolbar"><button class="btn primary" id="showForm">＋ Přidat zápas</button><button class="btn" id="export">⬇ Export CSV</button><button class="btn" id="clear">🧹 Smazat historii</button></div>
+<section class="panel" id="formPanel" hidden><form id="matchForm"><div class="formgrid">
+<div class="field"><label for="date">Kdy jste to pokazili?</label><input id="date" type="date" required></div>
+<div class="field"><label for="champ">Šampioni / duo</label><input id="champ" placeholder="např. Yasuo + Yuumi" required></div>
+<div class="field"><label for="result">Jak to dopadlo?</label><select id="result"><option value="win">Výhra 🏆</option><option value="loss">Prohra 🤡</option></select></div>
+<div class="field"><label for="mode">Režim</label><select id="mode"><option>Ranked Solo/Duo</option><option>Flex</option><option>Normal</option><option>ARAM</option><option>Jiné</option></select></div>
+<div class="field"><label for="duration">Délka (minuty)</label><input id="duration" type="number" min="1" max="180" placeholder="32"></div>
+<div class="field"><label for="note">Důkazní materiál</label><input id="note" placeholder="např. Majmi šel 1v5"></div>
+</div><div style="margin-top:14px"><button class="btn primary" type="submit">Zapsat do kroniky ✍️</button></div></form></section>
+<section class="panel tablewrap"><table><thead><tr><th>Datum</th><th>Výsledek</th><th>Duo / důkaz</th><th>Režim</th><th>Délka</th><th></th></tr></thead><tbody id="matches"><tr><td colspan="6" class="empty">Kronika je zatím prázdná. To je vaše poslední chvíle důstojnosti.</td></tr></tbody></table></section>
+<div class="sectionhead"><h2>📉 Rank report</h2><span class="pill">ZAPIŠTE SI LP</span></div>
+<section class="panel"><div class="formgrid">
+<div class="field"><label for="rankInput1">Majmi — aktuální rank + LP</label><input id="rankInput1" placeholder="např. Gold II · 43 LP"></div>
+<div class="field"><label for="rankInput2">Kruci — aktuální rank + LP</label><input id="rankInput2" placeholder="např. Silver I · 12 LP"></div>
+</div><div style="margin-top:12px"><button class="btn primary" id="saveRanks" type="button">Uložit ranky</button></div><p class="note">Ranky jsou zatím ruční. Při změně textu tracker porovná starý a nový údaj a zahlásí, že někdo spadl — pokud mu to sami napíšete. Automatické Riot API zatím není připojené.</p></section>
+<p class="note" style="text-align:center;margin-top:26px">Made with questionable MMR · Vaše data se ukládají jen v tomto prohlížeči. Pro sdílení mezi dvěma zařízeními bude potřeba databáze. Riot API klíč nikdy nevkládejte do veřejného HTML.</p>
+</main>
+<script>
+const KEY='duoCirkusMajmiKruci_v2', RANKKEY=KEY+'_ranks';
+let games=JSON.parse(localStorage.getItem(KEY)||'[]'),ranks=JSON.parse(localStorage.getItem(RANKKEY)||'{"1":"","2":""}');
+const $=id=>document.getElementById(id);
+$('date').value=new Date().toISOString().slice(0,10);
+$('rankInput1').value=ranks[1]||'';$('rankInput2').value=ranks[2]||'';
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function streak(){let n=0;for(const g of games.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id))){if(g.result==='loss')n++;else break}return n}
+function playerRoast(name,losses,wr){if(!games.length)return name+' zatím nic nepokazil. Podezřelé.';if(losses>=4)return name+': '+losses+' proher. Už i minioni žádají změnu vedení.';if(losses===3)return name+' má tři prohry. To už není unlucky, to je trilogie.';if(wr<35)return name+': winrate '+wr+' %. Nechceš radši zkusit farming rajčat?';if(wr>=65)return name+' má '+wr+' % winrate. Neraduj se, matchmaking tě už našel.';return name+' zatím přežívá. Kachna/ klaun drží palce.'}
+function render(){
+ const w=games.filter(g=>g.result==='win').length,l=games.length-w,wr=games.length?Math.round(w/games.length*100):null;
+ $('total').textContent=games.length;$('wins').textContent=w;$('losses').textContent=l;$('wr').textContent=wr===null?'—':wr+'%';
+ for(let n=1;n<=2;n++){$('p'+n+'w').textContent=w;$('p'+n+'l').textContent=l;$('p'+n+'wr').textContent=wr===null?'—':wr+'%'}
+ $('quip1').textContent=playerRoast('Majmi',l,wr??0);$('quip2').textContent=playerRoast('Kruci',l,wr??0);
+ const s=streak();let title='Zatím jste oba podezřele čistí.',msg='Přidejte zápasy a systém začne dokumentovat vaše selhání.',face='🎤';
+ if(s>=5){title='PĚT A VÍCE PROHER V ŘADĚ?!';msg='Tohle už není loss streak. To je charitativní projekt pro soupeřovo LP.';face='🚨'}
+ else if(s===4){title='ČTYŘI PROHRY V ŘADĚ.';msg='Hra vám právě poslala doporučení na procházku.';face='🫠'}
+ else if(s===3){title='TRIPLE LOSS COMBO!';msg='Gratulujeme, odemkli jste achievement: „Ještě jednu a jdeme spát“.';face='🤡'}
+ else if(s===2){title='Dvě prohry za sebou.';msg='Druhá hra byla určitě ta, ve které už jste byli zahřátí.';face='🥴'}
+ else if(s===1){title='Poslední hra byla prohra.';msg='To nic. Jedna prohra nic neznamená. Zatím.';face='🫡'}
+ else if(games.length&&games[games.length-1].result==='win'){title='POSLEDNÍ HRA VÝHRA!';msg='Screenshot, než se to zase pokazí.';face='🏆'}
+ $('roastTitle').textContent=title;$('roastText').textContent=msg;$('roastFace').textContent=face;
+ $('matches').innerHTML=games.length?games.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id)).map(g=>`<tr><td>${esc(g.date)}</td><td class="${g.result==='win'?'win':'loss'}">${g.result==='win'?'VÝHRA 🏆':'PROHRA 🤡'}</td><td>${esc(g.champ)}${g.note?' · '+esc(g.note):''}</td><td>${esc(g.mode)}</td><td>${g.duration?esc(g.duration)+' min':'—'}</td><td><button class="btn" data-del="${g.id}">×</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">Kronika je zatím prázdná. To je vaše poslední chvíle důstojnosti.</td></tr>';
+ $('rank1').innerHTML=esc(ranks[1]||'Unranked')+(ranks[1]?'':' <small>(zatím se drží)</small>');$('rank2').innerHTML=esc(ranks[2]||'Unranked')+(ranks[2]?'':' <small>(kachna čeká)</small>');
+}
+function save(){localStorage.setItem(KEY,JSON.stringify(games));render()}
+$('showForm').onclick=()=>{$('formPanel').hidden=!$('formPanel').hidden};
+$('matchForm').onsubmit=e=>{e.preventDefault();games.push({id:Date.now().toString()+Math.random(),date:$('date').value,champ:$('champ').value.trim(),result:$('result').value,mode:$('mode').value,duration:$('duration').value,note:$('note').value.trim()});save();e.target.reset();$('date').value=new Date().toISOString().slice(0,10);$('formPanel').hidden=true};
+$('matches').onclick=e=>{let id=e.target.dataset.del;if(id){games=games.filter(g=>g.id!==id);save()}};
+$('clear').onclick=()=>{if(confirm('Opravdu smazat celou kroniku vašich esportových omylů?')){games=[];save()}};
+$('saveRanks').onclick=()=>{let old={...ranks};ranks[1]=$('rankInput1').value.trim();ranks[2]=$('rankInput2').value.trim();localStorage.setItem(RANKKEY,JSON.stringify(ranks));render();let drops=[1,2].filter(n=>old[n]&&ranks[n]&&old[n]!==ranks[n]);if(drops.length)alert('Rank update uložen. Pokud jste spadli, aspoň je to teď oficiálně zdokumentováno.');else alert('Ranky uloženy. Zatím bez potvrzeného pádu.');};
+$('export').onclick=()=>{const rows=[['date','result','duo','mode','duration_minutes','note'],...games.map(g=>[g.date,g.result,g.champ,g.mode,g.duration,g.note])];const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}));a.download='majmi-kruci-duo-cirkus.csv';a.click();URL.revokeObjectURL(a.href)};
+render();
+</script></body></html>
