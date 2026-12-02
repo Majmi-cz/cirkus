@@ -710,7 +710,7 @@ function tiltHtml(d) {
   return `<div class="pgrid2">${(d.players || []).map(pl => {
     const n = pl.gameName, T = tiltData(d, n); if (T.rows.length < 3) return `<div class="pcol"><h3>${esc(nick(n))}</h3><p class="muted">Málo her na tilt-o-metr.</p></div>`;
     const base = T.L[0][1];
-    const bar = ([k, s], lbl) => { if (!s) return `<div class="tb"><span>${lbl(k)}</span><i></i><b class="muted">—</b></div>`; const div = base ? Math.round((s.idx - base.idx) * 10) / 10 : 0, w = Math.max(4, Math.min(100, 50 + s.z * 25)); return `<div class="tb" data-tip="${s.n} her · winrate ${s.wr} %"><span>${lbl(k)}</span><i><u style="width:${w}%;background:${s.z >= 0 ? '#81b64c' : s.z > -0.5 ? '#f7c631' : '#ca3431'}"></u></i><b>${esc(rankName(s.idx))}</b><small>${s.n} her · ${s.wr} % WR</small></div>`; };
+    const bar = ([k, s], lbl) => { if (!s) return `<div class="tb"><span>${lbl(k)}</span><i></i><b class="muted">—</b></div>`; const div = base ? Math.round((s.idx - base.idx) * 10) / 10 : 0, w = Math.max(4, Math.min(100, 50 + s.z * 25)); return `<div class="tb" data-tip="${s.n} ${s.n === 1 ? 'hra' : s.n < 5 ? 'hry' : 'her'} · winrate ${s.wr} %"><span>${lbl(k)}</span><i><u style="width:${w}%;background:${s.z >= 0 ? '#81b64c' : s.z > -0.5 ? '#f7c631' : '#ca3431'}"></u></i><b>${esc(rankName(s.idx))}</b><small>${s.n} ${s.n === 1 ? 'hra' : s.n < 5 ? 'hry' : 'her'} · ${s.wr} % WR</small></div>`; };
     const l2 = T.L[2][1], drop = base && l2 ? Math.round((base.idx - l2.idx) * 10) / 10 : null;
     const s5 = T.S[2][1], s1 = T.S[0][1], dropS = s1 && s5 ? Math.round((s1.idx - s5.idx) * 10) / 10 : null;
     const tips = [];
@@ -838,7 +838,7 @@ export function initExtra() {
   window.openReport = openReport2;
   initMobileNav();
   setInterval(() => { renderChess(); renderBrain(); }, 2500); setTimeout(() => { renderChess(); renderBrain(); }, 800);
-  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st16/')).forEach(r => c.delete(r)))); } catch {}
+  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st17/')).forEach(r => c.delete(r)))); } catch {}
   initTips();
   if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
   document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });
