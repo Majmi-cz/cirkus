@@ -136,7 +136,7 @@ const REASON_INFO = {
   'CC DIFF': 'Soupeř vás znehybnil výrazně víckrát.', 'SKILLSHOT DIFF': 'Soupeř uhnul vašim skillshotům mnohem víc než vy jejich.',
   'THROW': 'Vedli jste a prohráli. Rozpočítáno na celý tým podle výkonu.', 'BOD ZLOMU': 'Dvě minuty, kdy se hra zlomila.',
   'LAJNA VYHRANÁ, HRA NE': 'Jeden z vás vyhrál lajnu, ale zbytek týmu to nedotáhl. Jde na ostatní.',
-  'OSUD': 'Konstanta za vesmír. Má strop.', 'SUPPORT BEZ VIZE': 'Support pod 1,5 vision score za minutu.', 'SUPPORT NEROAMUJE': 'Support v lane fázi skoro neopustil bot a nebyl na grubech, zatímco je soupeř bral.',
+  'OSUD': 'Konstanta za vesmír. Má strop.', 'NEPŘIŠEL K DRAKOVI': 'Jungler byl u pitu, ale tenhle laner byl živý a daleko. Většina viny za ztracený objektiv jde na něj.', 'NEPŘIŠEL K BARONOVI': 'Jungler byl u Barona, tenhle hráč byl živý a daleko.', 'MRTVÝ, KDYŽ SE HRÁLO O DRAKA': 'Byl mrtvý v době, kdy tým musel draka vzdát kvůli přesile.', 'SUPPORT BEZ VIZE': 'Support pod 1,5 vision score za minutu.', 'SUPPORT NEROAMUJE': 'Support v lane fázi skoro neopustil bot a nebyl na grubech, zatímco je soupeř bral.',
   'ADC DIVNUTÝ BEZ SUPPORTU': 'Náš ADC umřel pod vlastní věží v lane fázi a support byl daleko nebo mrtvý.', 'PASIVNÍ SUPPORT': 'Support nebyl do 14:00 u žádného killu.', 'ŠPATNÝ DRAFT SUPPORTU': 'Slabý lane support (Soraka, Sona, Yuumi…) proti hooku a all-in ADC, nebo support bez CC ke Kai\'Se.', 'SOUPEŘ UTEKL NA PÁR HP': 'Lane soupeř byl pod 100 HP a přežil.',
   'UMÍRÁNÍ DO 15. MINUTY': '3+ smrti do 15. minuty.', 'BOT 2v2 PROHRÁNO': 'Botlane prohrála 2v2 bez junglerů.'
 };
