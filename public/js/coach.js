@@ -225,30 +225,47 @@ function supportReview(info, frames, kills, epic, P, T, duoPuuids, posAt) {
     const pf = frames[i]?.participantFrames || {}, sp = pf[s.participantId]?.position, ap = adc ? pf[adc.participantId]?.position : null;
     if (base(sp) || !ap || base(ap)) continue;
     const dAdc = Math.hypot(sp.x - ap.x, sp.y - ap.y);
-    if (dAdc < 2500) continue;
+    if (dAdc < 2500 || !inBot(ap)) continue; // ADC sám mimo bot (roam, jungle) není opuštěný
     const near = info.participants.filter(p => p.teamId === T && p !== s && p !== adc).map(p => ({ p, d: pf[p.participantId]?.position ? Math.hypot(sp.x - pf[p.participantId].position.x, sp.y - pf[p.participantId].position.y) : 1e9 })).sort((a, b) => a.d - b.d)[0];
     if (near && near.d < 1000) { withOther++; otherCnt[near.p.championName] = (otherCnt[near.p.championName] || 0) + 1; }
   }
   const withWho = Object.entries(otherCnt).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
   // sólo smrti supportu v early (nikdo z týmu blízko)
   const soloDeaths = kills.filter(e => e.victimId === s.participantId && e.timestamp < 14 * 60000 && e.position && !info.participants.some(p => p.teamId === T && p !== s && (() => { const q = posAt(p.participantId, e.timestamp); return q && Math.hypot(q.x - e.position.x, q.y - e.position.y) < 1500; })()));
-  // ADC zabitý 2v1 v lane fázi, support daleko nebo mrtvý
-  const adc2v1 = adc ? kills.filter(e => e.victimId === adc.participantId && e.timestamp < 15 * 60000 && [e.killerId, ...(e.assistingParticipantIds || [])].length >= 2 && e.position && (() => {
-    const sp = posAt(s.participantId, e.timestamp), dead = kills.some(k => k.victimId === s.participantId && e.timestamp - k.timestamp >= 0 && e.timestamp - k.timestamp < 30000);
-    return dead || !sp || Math.hypot(sp.x - e.position.x, sp.y - e.position.y) > 2200;
-  })()) : [];
+  // ADC zabitý 2v1 v lane fázi bez supportu. Férová rovnice: podíl supportu = (kde umřel ADC) × (proč tam support nebyl)
+  //  ADC: na botu na vlastní půlce 1 · na botu na jejich půlce 0,6 · pod jejich věží 0,2 · mimo bot 0 (byl, kde neměl)
+  //  support: přilepený na jiném spoluhráči 1 · sám jinde 0,8 · mrtvý po vlastní sólo smrti 1, jinak 0,5 · v base 0,5 · u objektivu s týmem 0,3
+  const OWN_OUT = T === 100 ? [10504, 1029] : [13866, 4505], EN_OUT = T === 100 ? [13866, 4505] : [10504, 1029];
+  const EN_T = T === 100 ? [[13866, 4505], [13327, 8226], [8955, 8510], [9767, 10113], [4318, 13875], [7943, 13411], [13624, 10572], [11134, 11207], [10481, 13650]] : [[10504, 1029], [6919, 1483], [5846, 6396], [5048, 4812], [981, 10441], [1512, 6699], [3651, 3696], [1169, 4287], [4281, 1253]];
+  const PITS = [[9866, 4414], [5007, 10471]];
+  const adcDeaths = adc ? kills.filter(e => e.victimId === adc.participantId && e.timestamp < 15 * 60000 && [e.killerId, ...(e.assistingParticipantIds || [])].length >= 2 && e.position).map(e => {
+    const t = e.timestamp, ap = e.position, sp = posAt(s.participantId, t);
+    const sDeath = kills.find(k => k.victimId === s.participantId && t - k.timestamp >= 0 && t - k.timestamp < 30000);
+    if (!sDeath && sp && Math.hypot(sp.x - ap.x, sp.y - ap.y) <= 2200) return null; // support byl u toho
+    const aF = EN_T.some(([x, y]) => Math.hypot(ap.x - x, ap.y - y) < 950) ? 0.2 : !inBot(ap) ? 0 : Math.hypot(ap.x - OWN_OUT[0], ap.y - OWN_OUT[1]) <= Math.hypot(ap.x - EN_OUT[0], ap.y - EN_OUT[1]) ? 1 : 0.6;
+    const aWhy = aF === 0.2 ? 'ADC pod jejich věží' : aF === 0 ? 'ADC mimo bot' : aF === 1 ? 'ADC na botu na vaší půlce' : 'ADC na botu na jejich půlce';
+    let sF, sWhy;
+    if (sDeath) { const solo = soloDeaths.includes(sDeath); sF = solo ? 1 : 0.5; sWhy = solo ? 'support předtím umřel sám' : 'support předtím umřel ve fightu'; }
+    else if (base(sp)) { sF = 0.5; sWhy = 'support v base'; }
+    else if (sp && PITS.some(([x, y]) => Math.hypot(sp.x - x, sp.y - y) < 2500) && epic.some(o => Math.abs(o.timestamp - t) < 60000)) { sF = 0.3; sWhy = 'support u objektivu s týmem'; }
+    else if (sp && info.participants.some(p => p.teamId === T && p !== s && p !== adc && (() => { const q = posAt(p.participantId, t); return q && Math.hypot(q.x - sp.x, q.y - sp.y) < 1000; })())) { sF = 1; sWhy = 'support přilepený na jiném spoluhráči'; }
+    else { sF = 0.8; sWhy = 'support sám jinde'; }
+    return { t, time: clk(t), share: +(aF * sF).toFixed(2), why: `${aWhy}, ${sWhy}` };
+  }).filter(Boolean) : [];
+  const adc2v1 = adcDeaths.filter(d => d.share > 0);
+  const supShare = +adc2v1.reduce((a, d) => a + d.share, 0).toFixed(2);
   const early = kills.filter(e => e.timestamp < 14 * 60000 && [e.killerId, ...(e.assistingParticipantIds || [])].includes(s.participantId)).length;
   const vspm = s.challenges?.visionScorePerMinute ?? (s.visionScore || 0) / (info.gameDuration / 60);
   const cw = s.challenges?.controlWardsPlaced ?? s.visionWardsBoughtInGame ?? 0;
-  const out = { name, champion: s.championName, who, isDuo, vspm: +vspm.toFixed(2), cw, roamShare: Math.round(roamShare * 100), grubs, grubsLost, dives: dives.length, early, notes, abandon: { min: withOther, with: withWho, adc2v1: adc2v1.length, soloDeaths: soloDeaths.length, adc: adc?.championName || null } };
+  const out = { name, champion: s.championName, who, isDuo, vspm: +vspm.toFixed(2), cw, roamShare: Math.round(roamShare * 100), grubs, grubsLost, dives: dives.length, early, notes, abandon: { min: withOther, with: withWho, adc2v1: adc2v1.length, share: supShare, soloDeaths: soloDeaths.length, adc: adc?.championName || null } };
   if (vspm < 1.5) note(15 * 60000, '🦯', 'SUPPORT BEZ VIZE', `${name}: vision score ${vspm.toFixed(2)} za minutu (support by měl mít aspoň 1,5–2), ${cw} control wardů. Mapa tmavá jak jeho budoucnost.`, 0.8 + (1.5 - vspm) * 0.8);
   else if (vspm >= 2.2) note(15 * 60000, '👁️', 'VIZE OK', `${name}: ${vspm.toFixed(2)} vision score za minutu, ${cw} control wardů. Aspoň něco.`, 0, 'good');
   if (roamShare < 0.12 && grubs === 0 && grubsLost >= 2) note(9 * 60000, '🐛', 'SUPPORT NEROAMUJE', `${name} strávil v lane fázi mimo botlane jen ${Math.round(roamShare * 100)} % času a na grubech nebyl ani jednou (soupeř jich vzal ${grubsLost}). Support přilepený k ADC je jen drahý ward.`, 0.6);
-  else if ((roamShare >= 0.3 || grubs >= 2) && withOther < 3 && !adc2v1.length) note(9 * 60000, '🧭', 'SUPPORT ROAMUJE', `${name}: mimo botlane ${Math.round(roamShare * 100)} % lane fáze, na grubech ${grubs}×.`, 0, 'good');
+  else if ((roamShare >= 0.3 || grubs >= 2) && withOther < 3 && supShare < 0.5) note(9 * 60000, '🧭', 'SUPPORT ROAMUJE', `${name}: mimo botlane ${Math.round(roamShare * 100)} % lane fáze, na grubech ${grubs}×.`, 0, 'good');
   if (withOther >= 3) note(3 * 60000, '🏃', `SUPPORT ODEŠEL OD ADC (${withOther} MIN U ${String(withWho).toUpperCase()})`, `${name} byl ${withOther} min lane fáze s championem ${withWho} a ADC (${adc?.championName || '?'}) zůstal daleko a sám.${s.championName === 'Yuumi' ? ' Yuumi přilepená na junglera, zatímco bot hraje 1v2.' : ''} ADC tak hrál 1v2 proti ${eAdc?.championName || '?'} + ${eSup?.championName || '?'}.`, Math.min(3.5, 1.5 + 0.3 * withOther));
   if (soloDeaths.length >= 2) note(soloDeaths[0].timestamp, '💀', `SUPPORT UMÍRÁ SÓLO (${soloDeaths.length}× DO 14:00)`, `${name} umřel ${soloDeaths.length}× do 14:00 (${soloDeaths.map(e => clk(e.timestamp)).join(', ')}) bez kohokoliv z týmu poblíž.${s.championName === 'Yuumi' ? ' Yuumi, která umře sama, musela sama odskočit z ADC.' : ''} Vypadá to na schválný int, nebo aspoň na úplnou ignoraci lajny.`, Math.min(3, 0.8 + 0.5 * soloDeaths.length));
-  if (adc2v1.length) note(adc2v1[0].timestamp, '⚔️', `${adc?.championName?.toUpperCase() || 'ADC'} SÁM 2v1 (${adc2v1.length}×)`, `ADC (${adc?.championName || '?'}) umřel ${adc2v1.length}× do 15:00 na dva a víc nepřátel (${adc2v1.map(e => clk(e.timestamp)).join(', ')}), zatímco ${name} byl daleko nebo mrtvý. Tyhle smrti nejdou za ADC.`, Math.min(2.5, 0.7 * adc2v1.length));
-  if (dives.length && !adc2v1.length) note(dives[0].timestamp, '🏰', `ADC DIVNUTÝ ${dives.length}× BEZ SUPPORTU`, `${adc ? adc.championName : 'ADC'} umřel ${dives.length}× pod vlastní věží (${dives.map(e => clk(e.timestamp)).join(', ')}) a ${name} byl daleko nebo mrtvý. Nechat ADC divnout je supportova práce naopak.`, Math.min(2.2, 0.7 * dives.length));
+  if (supShare >= 0.3) note(adc2v1[0].t, '⚔️', `${adc?.championName?.toUpperCase() || 'ADC'} SÁM 2v1 (${adc2v1.length}×)`, `ADC (${adc?.championName || '?'}) umřel do 15:00 na dva a víc nepřátel bez supportu: ${adc2v1.map(d => `${d.time} – podíl supportu ${Math.round(d.share * 100)} % (${d.why})`).join('; ')}. Podíl = kde umřel ADC × proč tam support nebyl.`, Math.min(2.5, 0.7 * supShare));
+  if (dives.length && supShare < 0.3 && false) note(dives[0].timestamp, '🏰', `ADC DIVNUTÝ ${dives.length}× BEZ SUPPORTU`, `${adc ? adc.championName : 'ADC'} umřel ${dives.length}× pod vlastní věží (${dives.map(e => clk(e.timestamp)).join(', ')}) a ${name} byl daleko nebo mrtvý. Nechat ADC divnout je supportova práce naopak.`, Math.min(2.2, 0.7 * dives.length));
   if (early === 0 && info.gameDuration > 18 * 60) note(14 * 60000, '🐑', 'PASIVNÍ SUPPORT', `${name} nebyl do 14:00 u jediného killu. Žádná agrese, žádný engage, jen stání za minionama.`, 0.6);
   if (WEAK_LANE.has(s.championName) && eSup && eAdc && HOOK.has(eSup.championName) && ALLIN_ADC.has(eAdc.championName)) note(0, '🎯', `DRAFT: ${s.championName.toUpperCase()} DO ${eAdc.championName.toUpperCase()} + ${eSup.championName.toUpperCase()}`, `${name} picknul ${s.championName} proti all-in botlane ${eAdc.championName} + ${eSup.championName}. Proti hooku a divu je to doslova pozvánka na vlastní smrt. Patří sem engage nebo disengage support (Braum, Rell, Alistar, Janna).`, 1.4);
   if (adc && adc.championName === 'Kaisa' && !ENGAGE_FOR_KAISA.has(s.championName)) note(0, '🧩', `DRAFT: ${s.championName.toUpperCase()} K KAI'SE`, `Kai'Sa potřebuje supporta s CC, aby mohla stackovat pasivku a jít na R. ${s.championName} jí nic z toho nedá.`, 0.5);
