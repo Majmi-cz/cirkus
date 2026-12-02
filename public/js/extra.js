@@ -1,5 +1,7 @@
 // Doplňky: hezké tooltipy, rozepsaný blame-o-metr, coach rozbor (chess.com styl), champ select a hlášky z chatu.
-import { GRADES } from './coach.js';
+import { GRADES, HARD_CC } from './coach.js';
+import { getMeta } from './meta.js';
+import { dd } from './ddragon.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = id => document.getElementById(id);
@@ -241,8 +243,77 @@ async function addQuote(form) {
   quoteOfDay();
 }
 
+// ---------------------------------------------------------------- LIVE hra (Riot spectator API)
+const QN = { 420: 'Ranked Solo/Duo', 440: 'Ranked Flex', 400: 'Normal Draft', 430: 'Normal Blind', 450: 'ARAM', 490: 'Quickplay', 1700: 'Arena' };
+const WEAK = new Set(['Soraka', 'Sona', 'Yuumi', 'Seraphine', 'Milio']), HOOKS = new Set(['Blitzcrank', 'Thresh', 'Nautilus', 'Pyke', 'Leona', 'Rell', 'Alistar', 'Rakan']);
+const itemImg = id => `<img src="${DD}/cdn/${ddv}/img/item/${id}.png" data-tip="Item #${id}" loading="lazy" onerror="this.style.visibility='hidden'">`;
+function guessRole(p, champId) {
+  if (p.spell1Id === 11 || p.spell2Id === 11) return 'JUNGLE';
+  try {
+    const snap = JSON.parse(localStorage.getItem('tc-snapshot') || 'null');
+    const me = snap?.players?.find(x => x.puuid === p.puuid);
+    const lab = me?.lab || [];
+    return lab.find(l => String(l.championId) === String(champId))?.role || lab[0]?.role || 'MIDDLE';
+  } catch { return 'MIDDLE'; }
+}
+async function liveReco(p, game) {
+  const role = guessRole(p, p.championId), m = await getMeta(p.championId, role).catch(() => null);
+  const ch = champById[p.championId]?.name || `#${p.championId}`;
+  if (!m) return `<div class="lreco"><b>${esc(nick(p.riotId?.split('#')[0]))} · ${esc(ch)}</b><p class="muted small">Op.gg pro tohohle championa teď neodpovídá.</p></div>`;
+  const ks = m.runes?.keystone, ksName = dd().runes?.[ks]?.name || (ks ? `#${ks}` : '—');
+  const enemies = game.participants.filter(x => x.teamId !== p.teamId);
+  const cnt = enemies.map(e => ({ e, c: m.counters?.[e.championId] })).filter(x => x.c && x.c.play >= 100).sort((a, b) => a.c.wr - b.c.wr);
+  const rows = (m.core || []).slice(0, 3).map((c, i) => `<div class="metarow" data-tip="${i ? 'Alternativní' : 'Nejhranější'} core build podle op.gg Emerald+"><span>${i ? 'Alt ' + (i + 1) : 'Core'}</span>${(c.ids || []).map(itemImg).join('')} <small>${c.wr ?? ''} % WR · ${c.pick ?? ''} % pick</small></div>`).join('');
+  return `<div class="lreco"><b>${esc(nick(p.riotId?.split('#')[0]))} · ${esc(ch)}</b> <span class="muted small">(${esc(role.toLowerCase())}, op.gg Emerald+ ${esc(m.version)})</span>
+    <div class="metarow"><span>Start</span>${(m.starter || []).map(itemImg).join('')}</div>${rows}
+    <div class="metarow"><span>Boty</span>${(m.boots[0]?.ids || []).map(itemImg).join('')}</div>
+    <div class="metarow"><span>Runy</span><b>${esc(ksName)}</b> <small>${m.runes?.wr ?? ''} % WR</small></div>
+    <div class="metarow"><span>Skilly</span>${(m.skills || []).slice(0, 12).map(k => `<i class="sk ${k}">${k}</i>`).join('')}</div>
+    ${cnt.length ? `<div class="metarow"><span>Pozor na</span>${cnt.slice(0, 3).map(x => `${esc(champById[x.e.championId]?.name || '?')} <b class="${x.c.wr < 50 ? 'red' : 'lime'}">${x.c.wr} %</b>`).join(' · ')}</div>` : ''}
+    ${hiLinks(ch)}</div>`;
+}
+const hiLinks = c => { const k = String(c || '').toLowerCase().replace(/[^a-z]/g, ''); return `<div class="metarow" style="font-size:13px"><span>Další</span><a target="_blank" rel="noopener" href="https://u.gg/lol/champions/${k}/build">u.gg</a> · <a target="_blank" rel="noopener" href="https://www.mobafire.com/league-of-legends/champion/${k}">Mobafire</a> · <a target="_blank" rel="noopener" href="https://lolalytics.com/lol/${k}/build/">Lolalytics</a></div>`; };
+async function renderLive(games) {
+  const box = $('live'), sec = $('livesec'); if (!box || !sec) return;
+  if (!games.length) { sec.style.display = 'none'; box.innerHTML = ''; return; }
+  sec.style.display = '';
+  const parts = [];
+  for (const { game, duo } of games) {
+    const ours = game.participants.find(p => duo.includes(p.puuid))?.teamId;
+    const side = tid => game.participants.filter(p => p.teamId === tid);
+    const bans = tid => (game.bannedChampions || []).filter(b => b.teamId === tid && b.championId > 0).map(b => champIcon(b.championId)).join('') || '<span class="muted small">žádné</span>';
+    const mins = game.gameStartTime ? Math.max(0, Math.floor((Date.now() - game.gameStartTime) / 60000)) : null;
+    const pl = p => `<div class="lp ${duo.includes(p.puuid) ? 'duo' : ''}">${champIcon(p.championId)}<span>${esc(nick(String(p.riotId || '?').split('#')[0]))}</span></div>`;
+    const warn = [];
+    const kai = game.participants.find(p => duo.includes(p.puuid) && champById[p.championId]?.id === 'Kaisa');
+    if (kai && !side(kai.teamId).some(p => p !== kai && HARD_CC.has(champById[p.championId]?.id))) warn.push("🧊 Kai'Sa a v týmu nikdo s hard CC. Randomové už teď ztrácí TC.");
+    const ourSup = side(ours).map(p => champById[p.championId]?.id).filter(c => WEAK.has(c)), enHook = side(ours === 100 ? 200 : 100).map(p => champById[p.championId]?.id).filter(c => HOOKS.has(c));
+    if (ourSup.length && enHook.length) warn.push(`🎯 ${ourSup.join(', ')} proti ${enHook.join(', ')}. Hook na enchantera. Stůjte za minionama.`);
+    const recos = await Promise.all(game.participants.filter(p => duo.includes(p.puuid)).map(p => liveReco(p, game)));
+    parts.push(`<div class="box live"><div class="livehead"><span class="livedot"></span><b>LIVE!</b> ${esc(QN[game.gameQueueConfigId] || game.gameMode || '')} · ${mins == null ? 'načítací obrazovka' : `${mins}. minuta`}</div>
+      <div class="lteams"><div><h4>${ours === 100 ? 'Vy (modří)' : 'Soupeř (modří)'}</h4>${side(100).map(pl).join('')}<div class="banrow"><span>Bany</span>${bans(100)}</div></div>
+      <div><h4>${ours === 200 ? 'Vy (červení)' : 'Soupeř (červení)'}</h4>${side(200).map(pl).join('')}<div class="banrow"><span>Bany</span>${bans(200)}</div></div></div>
+      ${warn.map(w => `<p class="lwarn">${esc(w)}</p>`).join('')}
+      <h4 class="h4">🛠 DOPORUČENÝ BUILD</h4><div class="lrecos">${recos.join('')}</div></div>`);
+  }
+  box.innerHTML = parts.join('');
+}
+async function pollLive() {
+  try {
+    const cfg = await (await fetch('api/riot.php?op=config')).json();
+    if (!cfg.hasKey) return;
+    const res = await Promise.all(cfg.players.map((_, i) => fetch('api/riot.php?op=live&i=' + i).then(r => (r.ok ? r.json() : null)).catch(() => null)));
+    const byId = new Map();
+    for (const r of res) if (r?.live && r.game) byId.set(r.game.gameId, r.game);
+    if (!byId.size) return renderLive([]);
+    const duo = (await Promise.all(cfg.players.map((_, i) => fetch('api/riot.php?op=account&i=' + i).then(r => r.json()).catch(() => null)))).map(a => a?.puuid).filter(Boolean);
+    await renderLive([...byId.values()].map(game => ({ game, duo })));
+  } catch (e) { console.warn('live', e); }
+}
+
 export function initExtra() {
   initTips();
+  if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
   document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });
   const nb = $('quoteNext'); if (nb) nb.onclick = quoteOfDay;
   loadQuotes();

@@ -151,7 +151,17 @@ export function analyzeCoach(match, timeline, duoPuuids) {
   if (topE && topE.kills >= 8) notes.push(`${topE.championName} šel ${topE.kills}/${topE.deaths}/${topE.assists} a nikdo ho nezabanoval. Příště ban.`);
   const wasted = ourBans.filter(id => !info.participants.some(p => p.championId === id)).length;
   if (ourBans.length && wasted === ourBans.length) notes.push('Všechny vaše bany šly na championy, kteří by stejně nikoho nezajímali. Aspoň že jste banovali.');
-  return { players, support, catches: catches.filter(c => c.team === T), fights: bigFights.length, bans: { ours: ourBans, theirs: theirBans }, picks: info.participants.map(p => ({ team: p.teamId === T ? 'ours' : 'theirs', championId: p.championId, champion: p.championName, role: p.teamPosition })), notes };
+  // Kai'Sa (nebo jiný champion, co potřebuje follow-up) a tým bez jediného hard CC
+  const draftNotes = [];
+  const kaisa = info.participants.find(p => p.teamId === T && p.championName === 'Kaisa' && duoPuuids.includes(p.puuid));
+  if (kaisa) {
+    const mates = info.participants.filter(p => p.teamId === T && p !== kaisa);
+    if (!mates.some(p => HARD_CC.has(p.championName))) {
+      const rnd = mates.filter(p => !duoPuuids.includes(p.puuid)), w = rnd.length ? 1.2 / rnd.length : 0;
+      for (const p of rnd) draftNotes.push({ t: 0, time: '0:00', icon: '🧊', title: "ŽÁDNÉ CC PRO KAI'SU", text: `Kai'Sa v týmu a nikdo z ${mates.map(m => m.championName).join(', ')} nemá spolehlivé hard CC. Kai'Sa potřebuje někoho, kdo nepřítele chytí, aby mohla stackovat pasivku a skočit ultem. ${p.championName} (${p.teamPosition ? p.teamPosition.toLowerCase() : '?'}) dostává −${Math.round(w * 10)} TC.`, who: 'r:' + (p.teamPosition || 'X'), weight: info.participants.find(x => x.puuid === kaisa.puuid).win ? 0 : w, tone: 'bad' });
+    }
+  }
+  return { players, support, draftNotes, catches: catches.filter(c => c.team === T), fights: bigFights.length, bans: { ours: ourBans, theirs: theirBans }, picks: info.participants.map(p => ({ team: p.teamId === T ? 'ours' : 'theirs', championId: p.championId, champion: p.championName, role: p.teamPosition })), notes };
 }
 
 function coachSummary(r) {
@@ -166,6 +176,7 @@ function coachSummary(r) {
 }
 
 // ---------------------------------------------------------------- support: vize, roaming, gruby, divy na ADC, agrese, draft
+export const HARD_CC = new Set(['Ahri','Alistar','Amumu','Anivia','Annie','Aphelios','Ashe','Aurelion Sol','AurelionSol','Azir','Bard','Blitzcrank','Brand','Braum','Camille','Cassiopeia','Chogath','Diana','Elise','Evelynn','Fiddlesticks','Galio','Gnar','Gragas','Hecarim','Heimerdinger','Illaoi','Irelia','Ivern','Janna','JarvanIV','Jax','Jayce','Jinx','Karma','Kennen','Leona','Lillia','Lissandra','Lulu','Lux','Malphite','Malzahar','Maokai','Milio','Mordekaiser','Morgana','Nami','Nautilus','Neeko','Nidalee','Nocturne','Nunu','Orianna','Pantheon','Poppy','Pyke','Rakan','Rammus','Rell','Renata','Rengar','Riven','Rumble','Ryze','Sejuani','Seraphine','Sett','Shen','Skarner','Sion','Sona','Soraka','Swain','Sylas','Syndra','TahmKench','Taric','Thresh','Urgot','Varus','Vayne','Veigar','Velkoz','Vex','Vi','Viego','Viktor','Volibear','Warwick','MonkeyKing','Xerath','XinZhao','Yasuo','Yone','Zac','Ziggs','Zilean','Zoe','Zyra','Ambessa','Mel','Yunara','Hwei','Briar','Naafiri','Aurora','Kled','Ornn','Garen','Darius','Jhin','Leblanc','Fizz','Kalista','Qiyana','Trundle','Udyr','Yuumi']);
 const ENCHANT = new Set(['Soraka', 'Sona', 'Yuumi', 'Seraphine', 'Milio', 'Janna', 'Nami', 'Lulu', 'Karma', 'Renata', 'Taric']);
 const WEAK_LANE = new Set(['Soraka', 'Sona', 'Yuumi', 'Seraphine', 'Milio']);
 const HOOK = new Set(['Blitzcrank', 'Thresh', 'Nautilus', 'Pyke', 'Leona', 'Rell', 'Alistar', 'Rakan', 'Maokai', 'Braum']);
