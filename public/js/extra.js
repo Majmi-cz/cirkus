@@ -640,8 +640,38 @@ export function renderChess() {
   el.innerHTML = duel + `<div class="chessgrid">${cards}</div>`;
 }
 
+
+// ---------------------------------------------------------------- mobilní navigace: spodní lišta + vysouvací menu
+function initMobileNav() {
+  const nav = $('nav'); if (!nav || $('mnav')) return;
+  const links = [...nav.querySelectorAll('a[href^="#"]')].map(a => { const [ic, ...t] = a.textContent.trim().split(' '); return { href: a.getAttribute('href'), ic, t: t.join(' ') }; });
+  const main = ['#prasesec', '#chesssec', '#histsec', '#feedsec'].map(h => links.find(l => l.href === h)).filter(Boolean);
+  const bar = document.createElement('nav'); bar.id = 'mnav';
+  bar.innerHTML = main.map(l => `<a href="${l.href}"><i>${l.ic}</i><span>${esc(l.t)}</span></a>`).join('') + '<button type="button" id="mnavMore"><i>☰</i><span>Víc</span></button>';
+  const sheet = document.createElement('div'); sheet.id = 'msheet';
+  sheet.innerHTML = `<div class="mback"></div><div class="mpanel"><div class="mgrab"></div><div class="mtitle">KAM V MANÉŽI?</div>
+    <div class="mgrid">${links.map(l => `<a href="${l.href}"><i>${l.ic}</i><span>${esc(l.t)}</span></a>`).join('')}</div>
+    <div class="mact"><button type="button" class="btn small" data-m="reportBtn">📋 REPORT</button><button type="button" class="btn small pink" data-m="randomLoss">🎲 NÁHODNÁ PROHRA</button><button type="button" class="btn small" data-m="top">⬆ NAHORU</button></div></div>`;
+  document.body.append(bar, sheet);
+  const open = v => { sheet.classList.toggle('open', v); document.documentElement.classList.toggle('mlock', v); };
+  $('mnavMore').onclick = () => open(!sheet.classList.contains('open'));
+  sheet.querySelector('.mback').onclick = () => open(false);
+  sheet.querySelectorAll('a').forEach(a => a.addEventListener('click', () => open(false)));
+  sheet.querySelectorAll('[data-m]').forEach(b => (b.onclick = () => { open(false); b.dataset.m === 'top' ? scrollTo({ top: 0, behavior: 'smooth' }) : $(b.dataset.m)?.click(); }));
+  let y0 = null; sheet.querySelector('.mpanel').addEventListener('touchstart', e => (y0 = e.touches[0].clientY), { passive: true });
+  sheet.querySelector('.mpanel').addEventListener('touchend', e => { if (y0 != null && e.changedTouches[0].clientY - y0 > 70) open(false); y0 = null; }, { passive: true });
+  // zvýraznění sekce, kde právě jsi
+  const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; const h = '#' + e.target.id;
+    document.querySelectorAll('#mnav a, #msheet a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === h));
+    $('mnavMore').classList.toggle('on', !main.some(l => l.href === h)); }), { rootMargin: '-40% 0px -55% 0px' });
+  links.forEach(l => { const s = document.querySelector(l.href); if (s) io.observe(s); });
+  // lišta se schová při scrollu dolů, ukáže při scrollu nahoru
+  let last = scrollY; addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - last) > 12) { bar.classList.toggle('hide', y > last && y > 300 && !sheet.classList.contains('open')); last = y; } }, { passive: true });
+}
+
 export function initExtra() {
   window.openReport = openReport2;
+  initMobileNav();
   setInterval(renderChess, 2500); setTimeout(renderChess, 800);
   initTips();
   if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
