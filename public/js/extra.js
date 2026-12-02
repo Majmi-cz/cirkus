@@ -62,7 +62,8 @@ function decorate(root = document) {
 }
 function initTips() {
   const tip = document.createElement('div'); tip.className = 'tip'; document.body.append(tip);
-  let cur = null;
+  let cur = null, hideT = 0;
+  const touch = matchMedia('(hover: none)').matches;
   const place = e => {
     const r = tip.getBoundingClientRect();
     let x = e.clientX + 14, y = e.clientY + 18;
@@ -76,6 +77,7 @@ function initTips() {
     if (el.hasAttribute('title')) { const t = el.getAttribute('title'); if (t) el.dataset.tip = t; el.removeAttribute('title'); }
     if (!el.dataset.tip) { tip.classList.remove('on'); return; }
     cur = el; tip.textContent = el.dataset.tip; tip.classList.add('on'); place(e);
+    if (touch) { clearTimeout(hideT); hideT = setTimeout(() => { cur = null; tip.classList.remove('on'); }, 3500); }
   });
   document.addEventListener('mousemove', e => { if (cur) place(e); });
   document.addEventListener('mouseout', e => { if (cur && !cur.contains(e.relatedTarget)) { cur = null; tip.classList.remove('on'); } });
