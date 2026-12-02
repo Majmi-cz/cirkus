@@ -46,5 +46,25 @@ export function gamePhases(match, timeline, duoPuuids, story) {
     const others = players.filter(x => x !== r), oD = others.reduce((s, x) => s + (x.lane?.d || 0) + (x.mid?.d || 0), 0);
     story.narrative.push({ t: 25 * 60000 + 5, time: '25:00', icon: '🧱', title: `ZBYTEK TÝMU GAP (${r.name.toUpperCase()} TO NESL)`, text: `${r.name} (${r.champion}) vyhrál lajnu (do 14:00 ${r.lane.k}/${r.lane.d}/${r.lane.a}${r.lane.gold != null ? `, ${r.lane.gold >= 0 ? '+' : ''}${r.lane.gold} goldu na soupeře` : ''}) a v mid game ${r.mid ? `${r.mid.k}/${r.mid.d}/${r.mid.a}, ${r.mid.share ?? '?'} % damage týmu` : 'už hra skončila'}. Zbytek týmu měl do 25. minuty dohromady ${oD} smrtí. Tohle není ${r.role === 'BOTTOM' ? 'ADC' : (r.role || '').toLowerCase()} gap, tohle je zbytek týmu gap. Lajnu vyhrál, hru prohrál zbytek týmu, takže vina jde na ně (jeho se krátí na 10 %).`, who: null, weight: 0, tone: 'good' });
   }
+  // Jedna prohraná lajna se nesmí počítat čtyřikrát (GAP + smrti do 15. minuty + prohraná 2v2 + solo killy).
+  // Pro každého hráče se z lane-fáze bere nejtěžší položka celá a ostatní jen na 35 %.
+  // A když lajna padla bez pomoci junglera nebo kvůli gankům, většina téhle viny jde pryč.
+  const LANE = /( GAP$|DO 15\. MINUTY$|^BOT 2v2 PROHRÁNO|SOLO-KILLNUT)/;
+  const noJg = story.narrative.some(n => /^JUNGLER (U DRAKA|NA BOT NEPŘIŠEL)/.test(n.title));
+  const ganked = role => story.narrative.some(n => n.title.startsWith(`${{ TOP: 'TOP', MIDDLE: 'MID', BOTTOM: 'BOT', UTILITY: 'BOT' }[role]}: `) && /GANKŮ OD NICH/.test(n.title));
+  const byWho = {};
+  for (const n of story.narrative) if (n.who && n.weight > 0 && LANE.test(n.title)) (byWho[n.who] ||= []).push(n);
+  for (const [who, list] of Object.entries(byWho)) {
+    const p = players.find(x => x.key === who), role = p?.role;
+    list.sort((a, b) => b.weight - a.weight);
+    let mult = 1, why = [];
+    if (noJg && (role === 'BOTTOM' || role === 'UTILITY')) { mult *= 0.6; why.push('2v2 bez pomoci junglera'); }
+    if (role && ganked(role)) { mult *= 0.7; why.push('enemy jungler tam gankoval víc'); }
+    list.forEach((n, i) => {
+      const w0 = n.weight; n.weight = +((i ? w0 * 0.35 : w0) * mult).toFixed(2);
+      if (i === 0 && why.length) n.text += ` (Vina krácena: ${why.join(', ')}.)`;
+    });
+  }
+  story.laneDedup = true;
   story.narrative.sort((a, b) => a.t - b.t);
 }
