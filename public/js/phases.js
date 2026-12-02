@@ -39,12 +39,12 @@ export function gamePhases(match, timeline, duoPuuids, story) {
     const wonLane = L && ((L.gold ?? 0) >= 500 || (L.k >= 3 && L.k >= 2 * L.d) || (teamK >= 3 && L.k * 2 >= teamK));
     const midOk = !M || (M.gold ?? 0) >= -300 || (M.share ?? 0) >= 25;
     r.verdict = wonLane && midOk ? 'carry' : wonLane ? 'lane' : L && (L.gold ?? 0) <= -1500 ? 'lost' : 'ok';
-    if (!win) factor[r.key] = r.verdict === 'carry' ? 0.4 : r.verdict === 'lane' ? 0.7 : 1;
+    if (!win) factor[r.key] = r.verdict === 'carry' ? 0.1 : r.verdict === 'lane' ? 0.7 : 1;
   }
   story.phases = { players, team: Object.fromEntries(PH.filter(([, , a]) => a * 60000 <= info.gameDuration * 1000).map(([k]) => [k, teamGold(k)])), factor };
   if (!win) for (const r of players.filter(x => x.verdict === 'carry')) {
     const others = players.filter(x => x !== r), oD = others.reduce((s, x) => s + (x.lane?.d || 0) + (x.mid?.d || 0), 0);
-    story.narrative.push({ t: 25 * 60000 + 5, time: '25:00', icon: '🧱', title: `ZBYTEK TÝMU GAP (${r.name.toUpperCase()} TO NESL)`, text: `${r.name} (${r.champion}) vyhrál lajnu (do 14:00 ${r.lane.k}/${r.lane.d}/${r.lane.a}${r.lane.gold != null ? `, ${r.lane.gold >= 0 ? '+' : ''}${r.lane.gold} goldu na soupeře` : ''}) a v mid game ${r.mid ? `${r.mid.k}/${r.mid.d}/${r.mid.a}, ${r.mid.share ?? '?'} % damage týmu` : 'už hra skončila'}. Zbytek týmu měl do 25. minuty dohromady ${oD} smrtí. Tohle není ${r.role === 'BOTTOM' ? 'ADC' : (r.role || '').toLowerCase()} gap, tohle je zbytek týmu gap. Jeho vina se krátí na 40 %.`, who: null, weight: 0, tone: 'good' });
+    story.narrative.push({ t: 25 * 60000 + 5, time: '25:00', icon: '🧱', title: `ZBYTEK TÝMU GAP (${r.name.toUpperCase()} TO NESL)`, text: `${r.name} (${r.champion}) vyhrál lajnu (do 14:00 ${r.lane.k}/${r.lane.d}/${r.lane.a}${r.lane.gold != null ? `, ${r.lane.gold >= 0 ? '+' : ''}${r.lane.gold} goldu na soupeře` : ''}) a v mid game ${r.mid ? `${r.mid.k}/${r.mid.d}/${r.mid.a}, ${r.mid.share ?? '?'} % damage týmu` : 'už hra skončila'}. Zbytek týmu měl do 25. minuty dohromady ${oD} smrtí. Tohle není ${r.role === 'BOTTOM' ? 'ADC' : (r.role || '').toLowerCase()} gap, tohle je zbytek týmu gap. Lajnu vyhrál, hru prohrál zbytek týmu, takže vina jde na ně (jeho se krátí na 10 %).`, who: null, weight: 0, tone: 'good' });
   }
   story.narrative.sort((a, b) => a.t - b.t);
 }
