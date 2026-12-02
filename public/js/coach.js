@@ -234,7 +234,7 @@ function supportReview(info, frames, kills, epic, P, T, duoPuuids, posAt) {
   const soloDeaths = kills.filter(e => e.victimId === s.participantId && e.timestamp < 14 * 60000 && e.position && !info.participants.some(p => p.teamId === T && p !== s && (() => { const q = posAt(p.participantId, e.timestamp); return q && Math.hypot(q.x - e.position.x, q.y - e.position.y) < 1500; })()));
   // ADC zabitý 2v1 v lane fázi bez supportu. Férová rovnice: podíl supportu = (kde umřel ADC) × (proč tam support nebyl)
   //  ADC: na botu na vlastní půlce 1 · na botu na jejich půlce 0,6 · pod jejich věží 0,2 · mimo bot 0 (byl, kde neměl)
-  //  support: přilepený na jiném spoluhráči 1 · sám jinde 0,8 · mrtvý po vlastní sólo smrti 1, jinak 0,5 · v base 0,5 · u objektivu s týmem 0,3
+  //  support: přilepený na jiném spoluhráči 1 · sám jinde 0,8 · mrtvý po vlastní sólo smrti 1, jinak 0,5 · v base 0,5 · poblíž, nestihl 0,5 · bojoval jinde 0,3 · u objektivu s týmem 0,3
   const OWN_OUT = T === 100 ? [10504, 1029] : [13866, 4505], EN_OUT = T === 100 ? [13866, 4505] : [10504, 1029];
   const EN_T = T === 100 ? [[13866, 4505], [13327, 8226], [8955, 8510], [9767, 10113], [4318, 13875], [7943, 13411], [13624, 10572], [11134, 11207], [10481, 13650]] : [[10504, 1029], [6919, 1483], [5846, 6396], [5048, 4812], [981, 10441], [1512, 6699], [3651, 3696], [1169, 4287], [4281, 1253]];
   const PITS = [[9866, 4414], [5007, 10471]];
@@ -249,6 +249,8 @@ function supportReview(info, frames, kills, epic, P, T, duoPuuids, posAt) {
     else if (base(sp)) { sF = 0.5; sWhy = 'support v base'; }
     else if (sp && PITS.some(([x, y]) => Math.hypot(sp.x - x, sp.y - y) < 2500) && epic.some(o => Math.abs(o.timestamp - t) < 60000)) { sF = 0.3; sWhy = 'support u objektivu s týmem'; }
     else if (sp && info.participants.some(p => p.teamId === T && p !== s && p !== adc && (() => { const q = posAt(p.participantId, t); return q && Math.hypot(q.x - sp.x, q.y - sp.y) < 1000; })())) { sF = 1; sWhy = 'support přilepený na jiném spoluhráči'; }
+    else if (sp && kills.some(k => k !== e && Math.abs(k.timestamp - t) < 20000 && k.position && Math.hypot(sp.x - k.position.x, sp.y - k.position.y) < 1500)) { sF = 0.3; sWhy = 'support zrovna bojoval jinde'; }
+    else if (sp && Math.hypot(sp.x - ap.x, sp.y - ap.y) < 4000) { sF = 0.5; sWhy = 'support poblíž, nestihl to'; }
     else { sF = 0.8; sWhy = 'support sám jinde'; }
     return { t, time: clk(t), share: +(aF * sF).toFixed(2), why: `${aWhy}, ${sWhy}` };
   }).filter(Boolean) : [];
