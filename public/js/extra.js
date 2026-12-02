@@ -51,7 +51,7 @@ export const TAG_INFO = {
 const GRADE_TIP = 'Známka z Cracker score (0–100): S ≥ 85 · A ≥ 72 · B ≥ 58 · C ≥ 45 · D ≥ 32 · F pod 32. Počítá KDA, kill participation, podíl na damage, farmu, vizi, gold proti lajně a lane fázi.';
 
 function decorate(root = document) {
-  root.querySelectorAll('.tg:not([data-tip])').forEach(el => { const t = TAG_INFO[el.textContent.trim()]; if (t) el.dataset.tip = t; });
+  root.querySelectorAll('.tg:not([data-tip])').forEach(el => { const k = el.textContent.trim(), t = TAG_INFO[k]; if (t) el.dataset.tip = (window.tagCls ? TAG_LBL[tagCls(k)] + ': ' : '') + t; });
   root.querySelectorAll('.grade:not([data-tip])').forEach(el => { el.dataset.tip = (el.getAttribute('title') ? el.getAttribute('title') + '. ' : '') + GRADE_TIP; el.removeAttribute('title'); });
   root.querySelectorAll('.lpbadge:not([data-tip])').forEach(el => { el.dataset.tip = 'LP za tuhle hru. Riot je neposílá, tracker je dopočítává z rozdílu snímků ligy (≈ = rozpočítáno z víc her).'; });
   root.querySelectorAll('.metric:not([data-tip])').forEach(el => { el.dataset.tip = 'Spočítáno z načtených ranked her (posledních 20 každého z vás).'; });
@@ -176,6 +176,93 @@ export function gameBlameHtml(g, labelFn, colorFn) {
   return `<details class="bgame"><summary>🔍 Rozpis viny v téhle hře</summary>${renderParts(Object.entries(p).sort((a, b) => b[1].pct - a[1].pct), labelFn, colorFn, false)}</details>`;
 }
 
+
+// ---------------------------------------------------------------- barvy tagů: dobré / není to na vás / špatné / info / sranda
+const TAG_CAT = {
+  good: ['CARRY', 'DUO DIFF', 'LANE KING', 'DRAČÍ SOUL', 'STOMP', 'DEATHLESS', 'PENTA', 'QUADRA', 'FIRST BLOOD', 'S TIER', 'DODGE KINGS', 'ENEMY AFK', 'WIN'],
+  excuse: ['SUP GAP', 'ZBYTEK TÝMU GAP', 'RANDOM FAKE CARRY', 'JG DIFF', 'AFK JUNGLER', 'JG NA BOTU NEBYL', 'STEAL', 'LEAVER', 'RANDOM INT', 'GANK MAGNET', 'SMURF'],
+  bad: ['LANE GAP', 'BOT GAP', 'SOUL ZAHOZEN', 'THROW', 'DOMINO', 'DRAČÍ BUFFET', 'ENEMY SOUL', 'GET STOMPED', 'INT FEST', 'F TIER', 'SKILLSHOT DIFF', 'CC DIFF', 'LOSS'],
+  meh: ['FF15', 'FF20', 'SURRENDER', 'CARRIED'],
+  info: ['DUO', 'SÓLO', 'MARATON', 'SPEEDRUN', 'AUTOFILL'],
+  fun: ["KAI'SA GOONING", 'NOČNÍ GOON', '??? PINGY'],
+  gold: ['REMAKE']
+};
+const TAG_LBL = { good: '🟢 Dobré pro vás', excuse: '🟠 Není to na vás, vina jde za někým jiným', bad: '🔴 Špatné pro vás', meh: '⚪ Neutrální', info: '🔵 Info o hře', fun: '🟣 Sranda', gold: '🟡 Nepočítá se' };
+const TAG_ORDER = ['good', 'excuse', 'bad', 'meh', 'fun', 'info', 'gold'];
+const tagMap = Object.fromEntries(Object.entries(TAG_CAT).flatMap(([k, v]) => v.map(t => [t, k])));
+export const tagCls = t => tagMap[t] || (/KING|DIFF$|CARRY$|STOMP$/.test(t) && !/GAP/.test(t) ? 'good' : /GAP|INT|THROW|FEED/.test(t) ? 'bad' : 'info');
+export const tagSort = ts => [...ts].sort((a, b) => TAG_ORDER.indexOf(tagCls(a)) - TAG_ORDER.indexOf(tagCls(b)));
+window.tagCls = tagCls; window.tagSort = tagSort;
+
+// ---------------------------------------------------------------- TC rating: Elo a LoL rank z Cracker score (TC) + přesnosti tahů
+const TIERS = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND'];
+const DIV = ['IV', 'III', 'II', 'I'];
+const rankIdx = r => { if (!r?.tier) return null; const t = TIERS.indexOf(r.tier); if (t >= 0) return t * 4 + Math.max(0, DIV.indexOf(r.rank)) + (r.leaguePoints || 0) / 100; return { MASTER: 28, GRANDMASTER: 29, CHALLENGER: 30 }[r.tier] ?? null; };
+const clampI = i => Math.max(0, Math.min(30, Math.floor(i)));
+const rankName = i => { i = clampI(i); return i >= 28 ? ['Master', 'Grandmaster', 'Challenger'][i - 28] : TIERS[Math.floor(i / 4)][0] + TIERS[Math.floor(i / 4)].slice(1).toLowerCase() + ' ' + DIV[i % 4]; };
+const rankShort = i => { i = clampI(i); return i >= 28 ? ['M', 'GM', 'CH'][i - 28] : 'IBSGPED'[Math.floor(i / 4)] + (4 - (i % 4)); };
+let tcMeanCache = { n: -1, v: 50 };
+function tcMean() {
+  // průměrné TC všech hráčů ve vašich hrách = „průměrný hráč vašeho lobby“
+  const gs = window.tcData?.()?.games || [];
+  if (tcMeanCache.n === gs.length) return tcMeanCache.v;
+  const xs = gs.filter(g => !g.remake).flatMap(g => [...(g.players || []), ...(g.others || [])].map(p => p.score)).filter(x => typeof x === 'number');
+  tcMeanCache = { n: gs.length, v: xs.length > 20 ? xs.reduce((a, b) => a + b, 0) / xs.length : 50 };
+  return tcMeanCache.v;
+}
+function tcSpread() {
+  const gs = window.tcData?.()?.games || [], m = tcMean();
+  const xs = gs.filter(g => !g.remake).flatMap(g => [...(g.players || []), ...(g.others || [])].map(p => p.score)).filter(x => typeof x === 'number');
+  return xs.length > 20 ? Math.max(8, Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length)) : 15;
+}
+export function tcRating(g, name, anchorName) {
+  if (!g || g.remake) return null;
+  const c = g.story?.coach?.players?.find(x => x.name === name) || g.story?.coach?.players?.find(x => x.opp?.name === name)?.opp;
+  const pl = g.players?.find(p => p.name === name), oth = g.others?.find(o => o.name === name);
+  const tc = pl?.score ?? oth?.score, acc = c?.accuracy;
+  if (tc == null && acc == null) return null;
+  const m = tcMean(), sd = tcSpread();
+  // TC je hlavní (60 %), přesnost tahů doplňuje (40 %); obojí se převede na odchylku od průměru lobby
+  const zTc = tc == null ? null : (tc - m) / sd, zAcc = acc == null ? null : (acc - 68) / 14;
+  const z = zTc == null ? zAcc : zAcc == null ? zTc : 0.6 * zTc + 0.4 * zAcc;
+  const d = window.tcData?.(), own = d?.players?.find(p => p.gameName === (anchorName || name));
+  const lob = (g.players || []).map(p => rankIdx(d?.players?.find(q => q.gameName === p.name)?.solo)).filter(x => x != null);
+  const base = rankIdx(own?.solo) ?? (lob.length ? lob.reduce((a, b) => a + b, 0) / lob.length : 18);
+  // 1 směrodatná odchylka = 3 divize; průměrný výkon = rank lobby
+  const idx = Math.max(0, Math.min(30.9, base + z * 3));
+  const elo = Math.max(100, Math.min(3200, Math.round((1500 + z * 350) / 25) * 25));
+  return { z: +z.toFixed(2), tc, acc, elo, idx, rank: rankName(idx), short: rankShort(idx), delta: clampI(idx) - clampI(base), base: rankName(base), own: !!own };
+}
+window.tcRating = tcRating;
+const deltaTxt = R => (R.delta > 0 ? `+${R.delta} div. nad ${R.own ? 'tvým' : 'lobby'} ${R.base}` : R.delta < 0 ? `${R.delta} div. pod ${R.own ? 'tvým' : 'lobby'} ${R.base}` : `přesně na ${R.own ? 'tvém' : 'lobby'} ranku ${R.base}`);
+const ratingTip = R => `Odhad z Cracker score (TC ${R.tc ?? '—'}, váha 60 %) a coach přesnosti (${R.acc ?? '—'} %, váha 40 %). Obojí se porovná s průměrným hráčem ve vašich hrách (TC ${Math.round(tcMean())}). Průměrný výkon = rank lobby, každá směrodatná odchylka = 3 divize. Šachové Elo: průměr 1500, odchylka 350.`;
+
+// ---------------------------------------------------------------- eval: gold diff jako šachové hodnocení (1000 g = 1 pěšec)
+const evAt = (gold, t) => { if (!gold?.length) return null; const i = Math.min(gold.length - 1, Math.floor(t / 60000)); return gold[i]?.diff ?? null; };
+const evTxt = v => (v == null ? '' : (v >= 0 ? '+' : '') + (v / 1000).toFixed(1));
+function moveEval(gold, m) {
+  if (!gold?.length) return null;
+  const a = evAt(gold, Math.max(0, m.t - 60000)), b = evAt(gold, m.t + 60000);
+  return a == null || b == null ? null : { a, b, d: b - a };
+}
+function evalGraph(g, c) {
+  const gold = g.story?.gold; if (!gold || gold.length < 4) return '';
+  const W = 640, H = 110, n = gold.length - 1, mx = Math.max(2000, ...gold.map(x => Math.abs(x.diff))) * 1.1;
+  const X = i => (i / n) * W, Y = v => H / 2 - (v / mx) * (H / 2 - 4);
+  const pts = gold.map((x, i) => `${X(i).toFixed(1)},${Y(x.diff).toFixed(1)}`).join(' ');
+  const col = { brilliant: '#1baca6', great: '#5c8bb0', best: '#81b64c', miss: '#ff7769', mistake: '#e58f2a', blunder: '#ca3431' };
+  const marks = c.players.flatMap((r, pi) => r.moves.filter(m => col[m.kind]).map(m => {
+    const x = (m.t / 60000 / n) * W, v = evAt(gold, m.t) ?? 0;
+    return `<circle cx="${Math.min(W - 4, x).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${m.kind === 'brilliant' || m.kind === 'blunder' ? 6 : 4.5}" fill="${col[m.kind]}" stroke="#000" stroke-width="1.5" data-tip="${esc(nick(r.name) + ' · ' + m.time + ' · ' + GRADES[m.kind].sym + ' ' + m.title + ' · eval ' + evTxt(v))}"/>`;
+  })).join('');
+  const ticks = [10, 20, 30, 40].filter(t => t < n).map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H}" stroke="#ffffff22"/><text x="${X(t) + 3}" y="${H - 4}" fill="#888" font-size="11">${t}'</text>`).join('');
+  return `<div class="evalbox"><div class="evalhead"><b>📈 GRAF HODNOCENÍ</b><span class="muted">bílá = vaše výhoda, tmavá = jejich · 1 pěšec = 1000 goldu · tečky jsou tahy, najeď na ně</span></div>
+    <svg class="evalg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><rect width="${W}" height="${H}" fill="#2b2926"/><polygon points="0,${H} ${pts} ${W},${H}" fill="#eeeed2"/>
+    <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#888" stroke-dasharray="4 4"/>${ticks}<polyline points="${pts}" fill="none" stroke="#81b64c" stroke-width="2"/>${marks}</svg>
+    <div class="evalfoot"><span>konec: <b>${evTxt(gold[n].diff)}</b></span><span>max výhoda <b>${evTxt(Math.max(...gold.map(x => x.diff)))}</b></span><span>max ztráta <b>${evTxt(Math.min(...gold.map(x => x.diff)))}</b></span></div></div>`;
+}
+const ratingCard = (R, who) => (R ? `<div class="rating" data-tip="${esc(ratingTip(R))}"><small>${esc(who)} HRÁL JAKO</small><b>${esc(R.rank)}</b><span>♟ ~${R.elo} Elo · ${esc(deltaTxt(R))}</span></div>` : '');
+
 // ---------------------------------------------------------------- coach (chess.com styl)
 const GRADE_DESC = {
   brilliant: 'Tah, který bys v rozboru čekal málokdy: riskantní a vyšel. Multikill, sólo kill ve přesile soupeřů. Brilantní je proto, že vytvořil výhodu z ničeho.',
@@ -192,22 +279,29 @@ export function coachHtml(g) {
   const c = g.story?.coach;
   if (g.remake) return '';
   if (!c) return g.story ? '' : '<div class="coach muted">♟️ Coach rozbor se načítá z timeline…</div>';
+  const gold = g.story?.gold;
   const cards = c.players.map(r => {
     const cnt = Object.entries(GRADES).map(([k, v]) => `<div class="cnt" data-tip="${esc(v.sym + ' ' + v.label + ': ' + GRADE_DESC[k] + ' (velké číslo ty, malé lane soupeř)')}">${badge(k)}<b>${r.counts[k]}</b>${r.opp ? `<small>${r.opp.counts[k]}</small>` : ''}</div>`).join('');
-    const moves = r.moves.filter(m => m.kind !== 'good' || r.moves.length < 25).map(m => `<div class="move ${m.kind}"><span class="t">${m.time}</span>${badge(m.kind, m)}<div><b>${esc(m.title)}</b><p>${esc(m.comment)}</p>${m.better ? `<p class="better">💡 Lepší tah: ${esc(m.better)}</p>` : ''}</div></div>`).join('');
+    const moves = r.moves.filter(m => m.kind !== 'good' || r.moves.length < 25).map(m => `<div class="move ${m.kind}"><span class="t">${m.time}</span>${badge(m.kind, m)}<div><b>${esc(m.title)}</b>${(e => (e ? ` <i class="ev ${e.d >= 0 ? 'up' : 'dn'}" data-tip="Hodnocení (gold diff týmu, 1000 g = 1 pěšec) minutu před tahem a minutu po něm">${evTxt(e.a)} → ${evTxt(e.b)}</i>` : ''))(moveEval(gold, m))}<p>${esc(m.comment)}</p>${m.better ? `<p class="better">💡 Lepší tah: ${esc(m.better)}</p>` : ''}</div></div>`).join('');
     const accCls = a => (a >= 85 ? 'a-hi' : a >= 70 ? 'a-mid' : a >= 50 ? 'a-low' : 'a-bad');
+    const R = tcRating(g, r.name), RO = r.opp ? tcRating(g, r.opp.name, r.name) : null;
+    const top = [...r.moves].filter(m => GRADES[m.kind].score >= 88).sort((a, b) => GRADES[b.kind].score - GRADES[a.kind].score).slice(0, 3);
+    const low = [...r.moves].filter(m => GRADES[m.kind].score < 50).sort((a, b) => GRADES[a.kind].score - GRADES[b.kind].score || (moveEval(gold, a)?.d ?? 0) - (moveEval(gold, b)?.d ?? 0)).slice(0, 3);
+    const mini = m => `<div class="mini">${badge(m.kind, m)}<span class="t">${m.time}</span><b>${esc(m.title)}</b>${(e => (e ? `<i class="${e.d >= 0 ? 'up' : 'dn'}">${evTxt(e.a)} → ${evTxt(e.b)}</i>` : ''))(moveEval(gold, m))}</div>`;
     return `<div class="ccard">
+      <div class="ratingrow">${ratingCard(R, nick(r.name))}${ratingCard(RO, r.opp ? r.opp.champion + ' (soupeř)' : '')}</div>
+      ${top.length || low.length ? `<div class="topmoves">${top.length ? `<div><h5>✨ NEJLEPŠÍ TAHY</h5>${top.map(mini).join('')}</div>` : ''}${low.length ? `<div><h5>💀 NEJHORŠÍ TAHY</h5>${low.map(mini).join('')}</div>` : ''}</div>` : ''}
       <div class="chead"><b>${esc(nick(r.name))} · ${esc(r.champion)}</b>${r.opp ? `<span class="muted">vs ${esc(r.opp.champion)}</span>` : ''}</div>
-      <div class="accrow"><div class="acc ${accCls(r.accuracy)}" data-tip="Přesnost ve stylu chess.com: průměr hodnocení všech tvých tahů (killy, smrti, objektivy, promarněné šance), hrubky strhávají navíc."><small>PŘESNOST</small>${r.accuracy}</div>${r.opp ? `<div class="acc opp ${accCls(r.opp.accuracy)}" data-tip="Přesnost lane soupeře spočítaná stejně"><small>${esc(r.opp.champion)}</small>${r.opp.accuracy}</div>` : ''}<div class="elo" data-tip="Odhad „šachového Elo“ podle přesnosti. Čistě pro srandu.">♟️ hrál jako<br><b>~${r.elo} Elo</b></div>${r.phase.lane != null || r.phase.late != null ? `<div class="elo" data-tip="Přesnost zvlášť v lane fázi (do 14:00) a ve zbytku hry">🛣 lajna <b>${r.phase.lane ?? '—'}</b><br>⚔️ zbytek <b>${r.phase.late ?? '—'}</b></div>` : ''}</div>
+      <div class="accrow"><div class="acc ${accCls(r.accuracy)}" data-tip="Přesnost ve stylu chess.com: průměr hodnocení všech tvých tahů (killy, smrti, objektivy, promarněné šance), hrubky strhávají navíc."><small>PŘESNOST</small>${r.accuracy}</div>${r.opp ? `<div class="acc opp ${accCls(r.opp.accuracy)}" data-tip="Přesnost lane soupeře spočítaná stejně"><small>${esc(r.opp.champion)}</small>${r.opp.accuracy}</div>` : ''}${r.phase.lane != null || r.phase.late != null ? `<div class="elo" data-tip="Přesnost zvlášť v lane fázi (do 14:00) a ve zbytku hry">🛣 lajna <b>${r.phase.lane ?? '—'}</b><br>⚔️ zbytek <b>${r.phase.late ?? '—'}</b></div>` : ''}</div>
       <div class="cnts">${cnt}</div>
       <div class="csum">${r.summary.map(s => `<p>🎓 ${esc(s)}</p>`).join('')}</div>
       ${r.key && GRADES[r.key.kind].score < 60 ? `<div class="keymove">🔑 Klíčový moment: ${badge(r.key.kind, r.key)} <b>${r.key.time} ${esc(r.key.title)}</b></div>` : ''}
-      <details class="moves" open><summary>Všechny tahy (${r.moves.length})</summary>${moves || '<p class="muted">Žádné důležité tahy.</p>'}</details>
+      <details class="moves"><summary>Všechny tahy (${r.moves.length})</summary>${moves || '<p class="muted">Žádné důležité tahy.</p>'}</details>
     </div>`;
   }).join('');
   const tour = c.catches?.length ? `<div class="keymove" data-tip="Smrt mimo tým: nikdo z vašeho týmu do 2200 jednotek, zabili tě aspoň dva, po 12. minutě a ne těsně před objektivem.">🧳 Chycení turisté v téhle hře: ${Object.entries(c.catches.reduce((m, x) => (m[nick(x.name) + ' (' + x.champion + ')'] = [...(m[nick(x.name) + ' (' + x.champion + ')'] || []), x.time], m), {})).map(([n, t]) => `<b>${esc(n)}</b> ${t.length}× (${t.join(', ')})`).join(' · ')}</div>` : '';
   const sp = c.support ? `<div class="keymove" style="background:#2d3a4a" data-tip="Supporti se měří zvlášť: vize, roaming a gruby v lane fázi, jestli nechali ADC divnout, agrese do 14:00 a draft proti enemy botlane.">🛡 <b>Support ${esc(c.support.name)}</b>: vize ${c.support.vspm}/min · ${c.support.cw} control wardů · mimo bot ${c.support.roamShare} % lane fáze · gruby ${c.support.grubs} (soupeř ${c.support.grubsLost}) · ADC divnutý bez něj ${c.support.dives}× · killy/asisty do 14:00 ${c.support.early}${c.support.notes.length ? '<br>' + c.support.notes.map(n => `${n.icon} <b>${esc(n.title)}</b>`).join(' · ') : ''}</div>` : '';
-  return `<div class="coach"><h4 class="h4">♟️ COACH ROZBOR <small class="muted">(jako chess.com Game Review)</small></h4>${tour}${sp}<div class="ccards">${cards}</div>${champSelectHtml(c)}</div>`;
+  return `<div class="coach"><h4 class="h4">♟️ GAME REVIEW <small class="muted">(jako chess.com, tah po tahu)</small></h4>${evalGraph(g, c)}${tour}${sp}<div class="ccards">${cards}</div>${champSelectHtml(c)}</div>`;
 }
 const champIcon = id => { const ch = champById[id]; return ch ? `<img src="${DD}/cdn/${ddv}/img/champion/${ch.id}.png" alt="${esc(ch.name)}" data-tip="${esc(ch.name)}" loading="lazy">` : `<span class="ph" data-tip="Champion #${id}"></span>`; };
 function champSelectHtml(c) {
@@ -487,8 +581,68 @@ function openReport2(scope = 'week', gameId) {
   draw();
 }
 
+
+// ---------------------------------------------------------------- ŠACHOVÝ KOUTEK: souhrn coach rozborů přes všechny hry
+let chessSig = '';
+const spark = (xs, col) => { if (xs.length < 2) return ''; const W = 220, H = 44, mn = Math.min(...xs) - 3, mx = Math.max(...xs) + 3; return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="${xs.map((v, i) => `${(i / (xs.length - 1)) * W},${H - ((v - mn) / (mx - mn)) * H}`).join(' ')}" fill="none" stroke="${col}" stroke-width="3"/></svg>`; };
+const kindTitle = t => String(t).replace(/\(.*?\)/g, '').replace(/\d+[:.]?\d*\s*%?/g, '').replace(/\s+/g, ' ').trim();
+export function renderChess() {
+  const el = $('chess'), d = window.tcData?.(); if (!el || !d) return;
+  const games = (d.games || []).filter(g => g.story?.coach && !g.remake);
+  const sig = games.length + ':' + games.map(g => g.players.map(p => p.score).join(',')).join('|');
+  if (sig === chessSig) return; chessSig = sig;
+  if (!games.length) { el.innerHTML = '<div class="empty">Coach rozbory se teprve načítají z timeline… ♟️</div>'; return; }
+  const names = (d.players || []).map(p => p.gameName);
+  const jump = (g, txt) => `<a href="#" onclick="jumpGame('${esc(g.gameId)}');return false" data-tip="Otevřít rozbor hry">${txt}</a>`;
+  const cards = names.map(n => {
+    const rows = games.map(g => ({ g, c: g.story.coach.players.find(x => x.name === n), R: tcRating(g, n) })).filter(x => x.c);
+    if (!rows.length) return '';
+    const chron = [...rows].sort((a, b) => a.g.gameCreation - b.g.gameCreation);
+    const avg = f => { const xs = rows.map(f).filter(x => x != null); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null; };
+    const acc = avg(x => x.c.accuracy), elo = avg(x => x.R?.elo), idx = avg(x => x.R?.idx);
+    const own = rankIdx(d.players.find(p => p.gameName === n)?.solo);
+    const tot = Object.fromEntries(Object.keys(GRADES).map(k => [k, rows.reduce((s, x) => s + (x.c.counts[k] || 0), 0)]));
+    const all = rows.flatMap(x => x.c.moves.map(m => ({ ...m, g: x.g })));
+    const brill = all.filter(m => m.kind === 'brilliant' || m.kind === 'great').sort((a, b) => GRADES[b.kind].score - GRADES[a.kind].score || b.g.gameCreation - a.g.gameCreation)[0];
+    const blun = all.filter(m => m.kind === 'blunder' || m.kind === 'mistake').sort((a, b) => GRADES[a.kind].score - GRADES[b.kind].score || b.g.gameCreation - a.g.gameCreation)[0];
+    const errs = {}; all.filter(m => GRADES[m.kind].score < 50).forEach(m => { const k = kindTitle(m.title); errs[k] = (errs[k] || 0) + 1; });
+    const topErr = Object.entries(errs).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const best = [...rows].sort((a, b) => (b.R?.z ?? -9) - (a.R?.z ?? -9))[0], worst = [...rows].sort((a, b) => (a.R?.z ?? 9) - (b.R?.z ?? 9))[0];
+    const vsOpp = rows.filter(x => x.c.opp), won = vsOpp.filter(x => x.c.accuracy > x.c.opp.accuracy + 3).length, lost = vsOpp.filter(x => x.c.opp.accuracy > x.c.accuracy + 3).length;
+    const lane = avg(x => x.c.phase.lane), late = avg(x => x.c.phase.late);
+    const winAcc = (w => { const xs = rows.filter(x => x.g.win === w).map(x => x.c.accuracy); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : '—'; });
+    const cls = a => (a >= 85 ? 'a-hi' : a >= 70 ? 'a-mid' : a >= 50 ? 'a-low' : 'a-bad');
+    const di = idx != null && own != null ? clampI(idx) - clampI(own) : null;
+    return `<div class="chesscard">
+      <div class="chesshead"><b>${esc(nick(n))}</b><span class="muted">${rows.length} her s rozborem</span></div>
+      <div class="ratingrow"><div class="acc ${cls(acc)}" data-tip="Průměrná coach přesnost ze všech her"><small>PŘESNOST</small>${acc.toFixed(1)}</div>
+        <div class="rating" data-tip="${esc('Průměr odhadů z jednotlivých her. ' + ratingTip({ tc: '∅', acc: '∅' }))}"><small>PRŮMĚRNĚ HRAJE JAKO</small><b>${idx != null ? esc(rankName(idx)) : '—'}</b><span>♟ ~${Math.round((elo || 1500) / 25) * 25} Elo${di != null ? ` · ${di > 0 ? '+' + di + ' div. nad' : di < 0 ? di + ' div. pod' : 'přesně na'} ranku ${esc(rankName(own))}` : ''}</span></div></div>
+      <div class="sparkrow" data-tip="Přesnost v posledních hrách (zleva nejstarší)">${spark(chron.slice(-20).map(x => x.c.accuracy), '#81b64c')}<span>trend přesnosti</span></div>
+      <div class="cnts">${Object.entries(GRADES).map(([k, v]) => `<div class="cnt" data-tip="${esc(v.sym + ' ' + v.label + ': ' + GRADE_DESC[k])}">${badge(k)}<b>${tot[k]}</b><small>${(tot[k] / rows.length).toFixed(1)}/hra</small></div>`).join('')}</div>
+      <div class="chessfacts">
+        <div><span>🛣 Lajna vs. zbytek hry</span><b>${lane != null ? Math.round(lane) : '—'} / ${late != null ? Math.round(late) : '—'}</b></div>
+        <div><span>🏆 Přesnost ve výhrách / prohrách</span><b>${winAcc(true)} / ${winAcc(false)}</b></div>
+        <div><span>⚔️ Přehrál lane soupeře / prohrál</span><b>${won}× / ${lost}×</b></div>
+        ${best?.R ? `<div><span>👑 Nejlepší hra</span><b>${jump(best.g, esc(best.c.champion + ' · ' + best.R.rank))}</b></div>` : ''}
+        ${worst?.R && worst !== best ? `<div><span>🪦 Nejhorší hra</span><b>${jump(worst.g, esc(worst.c.champion + ' · ' + worst.R.rank))}</b></div>` : ''}
+      </div>
+      ${brill ? `<div class="hl good">${badge(brill.kind, brill)} <b>Tah týdne:</b> ${jump(brill.g, esc(brill.time + ' ' + brill.title))} <span class="muted">(${esc(brill.g.players.find(p => p.name === n)?.champion || '')})</span><p>${esc(brill.comment)}</p></div>` : ''}
+      ${blun ? `<div class="hl bad">${badge(blun.kind, blun)} <b>Hrubka týdne:</b> ${jump(blun.g, esc(blun.time + ' ' + blun.title))}<p>${esc(blun.comment)}${blun.better ? ' 💡 ' + esc(blun.better) : ''}</p></div>` : ''}
+      ${topErr.length ? `<div class="hl"><b>🔁 Opakované chyby:</b> ${topErr.map(([k, v]) => `${esc(k)} <b>${v}×</b>`).join(' · ')}</div>` : ''}
+    </div>`;
+  }).join('');
+  const both = games.filter(g => g.together && names.every(n => g.story.coach.players.some(x => x.name === n)));
+  let duel = '';
+  if (both.length && names.length === 2) {
+    const w = names.map(n => both.filter(g => { const [a, b] = names.map(m => g.story.coach.players.find(x => x.name === m).accuracy); return n === names[0] ? a > b : b > a; }).length);
+    duel = `<div class="duel" data-tip="Ve společných hrách: kdo měl vyšší coach přesnost">♟ DUEL V DUO HRÁCH: <b>${esc(nick(names[0]))} ${w[0]}</b> : <b>${w[1]} ${esc(nick(names[1]))}</b> <span class="muted">(${both.length} her)</span></div>`;
+  }
+  el.innerHTML = duel + `<div class="chessgrid">${cards}</div>`;
+}
+
 export function initExtra() {
   window.openReport = openReport2;
+  setInterval(renderChess, 2500); setTimeout(renderChess, 800);
   initTips();
   if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
   document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });
