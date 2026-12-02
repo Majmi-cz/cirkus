@@ -626,9 +626,9 @@ export function renderChess() {
         ${best?.R ? `<div><span>👑 Nejlepší hra</span><b>${jump(best.g, esc(best.c.champion + ' · ' + best.R.rank))}</b></div>` : ''}
         ${worst?.R && worst !== best ? `<div><span>🪦 Nejhorší hra</span><b>${jump(worst.g, esc(worst.c.champion + ' · ' + worst.R.rank))}</b></div>` : ''}
       </div>
-      ${brill ? `<div class="hl good">${badge(brill.kind, brill)} <b>Tah týdne:</b> ${jump(brill.g, esc(brill.time + ' ' + brill.title))} <span class="muted">(${esc(brill.g.players.find(p => p.name === n)?.champion || '')})</span><p>${esc(brill.comment)}</p></div>` : ''}
-      ${blun ? `<div class="hl bad">${badge(blun.kind, blun)} <b>Hrubka týdne:</b> ${jump(blun.g, esc(blun.time + ' ' + blun.title))}<p>${esc(blun.comment)}${blun.better ? ' 💡 ' + esc(blun.better) : ''}</p></div>` : ''}
-      ${topErr.length ? `<div class="hl"><b>🔁 Opakované chyby:</b> ${topErr.map(([k, v]) => `${esc(k)} <b>${v}×</b>`).join(' · ')}</div>` : ''}
+      ${brill ? `<div class="chl good">${badge(brill.kind, brill)} <b>Tah týdne:</b> ${jump(brill.g, esc(brill.time + ' ' + brill.title))} <span class="muted">(${esc(brill.g.players.find(p => p.name === n)?.champion || '')})</span><p>${esc(brill.comment)}</p></div>` : ''}
+      ${blun ? `<div class="chl bad">${badge(blun.kind, blun)} <b>Hrubka týdne:</b> ${jump(blun.g, esc(blun.time + ' ' + blun.title))}<p>${esc(blun.comment)}${blun.better ? ' 💡 ' + esc(blun.better) : ''}</p></div>` : ''}
+      ${topErr.length ? `<div class="chl"><b>🔁 Opakované chyby:</b> ${topErr.map(([k, v]) => `${esc(k)} <b>${v}×</b>`).join(' · ')}</div>` : ''}
     </div>`;
   }).join('');
   const both = games.filter(g => g.together && names.every(n => g.story.coach.players.some(x => x.name === n)));

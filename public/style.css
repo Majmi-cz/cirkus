@@ -54,8 +54,8 @@
 .chessfacts{display:grid;gap:3px;margin:8px 0}
 .chessfacts div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dotted #555;padding:2px 0;font-size:15px}
 .chessfacts b{text-align:right}
-.hl{margin-top:8px;padding:6px 10px;border-radius:8px;background:#3c3936;font-size:15px}
-.hl.good{background:#1f3d3c}
-.hl.bad{background:#4a2a28}
-.hl p{margin:3px 0 0;color:#ddd;font-size:14px}
+.chesscard .chl{margin-top:8px;padding:6px 10px;border-radius:8px;background:#3c3936;font-size:15px}
+.chesscard .chl.good{background:#1f3d3c}
+.chesscard .chl.bad{background:#4a2a28}
+.chesscard .chl p{margin:3px 0 0;color:#ddd;font-size:14px}
 @media(max-width:720px){.chessgrid,.topmoves{grid-template-columns:1fr}#chess .duel{font-size:18px;border-radius:16px}}
