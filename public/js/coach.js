@@ -77,7 +77,7 @@ export function analyzeCoach(match, timeline, duoPuuids) {
         const gained = traded.reduce((a, x) => a + goldOf(x), 0);
         if (traded.length && !objAfter) {
           const list = traded.map(x => `${P[x.victimId]?.championName} (${goldOf(x)} g, zabil ${P[x.killerId]?.championName})`).join(', ');
-          if (gained >= given + 100) { add(t, traded.length >= 2 ? 'best' : 'good', `VÝMĚNA SE VYPLATILA (+${gained - given} g)`, `Umřel jsi (soupeř za tebe dostal ${given} g), ale tým ve stejném fightu sundal ${list}. Celkem ${gained} g pro vás. Smrt, která se vyplatila, není chyba.`); continue; }
+          if (gained >= given) { add(t, traded.length >= 2 ? 'best' : 'good', `VÝMĚNA SE VYPLATILA (+${gained - given} g)`, `Umřel jsi (soupeř za tebe dostal ${given} g), ale tým ve stejném fightu sundal ${list}. Celkem ${gained} g pro vás. Smrt, která se vyplatila, není chyba.`); continue; }
           if (given >= 700) { add(t, 'mistake', `VÝMĚNA SE NEVYPLATILA (dal jsi shutdown ${given} g)`, `Tým za tebe sundal ${list}, jenže ty jsi měl na hlavě ${given} g. Za tvůj shutdown dostal soupeř víc, než jste získali.`, 'S velkým bounty nejdi první do fightu. Nech ostatní, ať chytí první CC.'); continue; }
           add(t, 'inaccuracy', `VÝMĚNA 1 ZA ${traded.length} (${gained - given >= 0 ? '+' : ''}${gained - given} g)`, `Umřel jsi, ale tým ve stejném fightu sundal ${list}. Výměna skoro na nulu, ne úplná chyba.`); continue;
         }
