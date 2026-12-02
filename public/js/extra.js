@@ -289,8 +289,9 @@ export function coachHtml(g) {
     const low = [...r.moves].filter(m => GRADES[m.kind].score < 50).sort((a, b) => GRADES[a.kind].score - GRADES[b.kind].score || (moveEval(gold, a)?.d ?? 0) - (moveEval(gold, b)?.d ?? 0)).slice(0, 3);
     const mini = m => `<div class="mini">${badge(m.kind, m)}<span class="t">${m.time}</span><b>${esc(m.title)}</b>${(e => (e ? `<i class="${e.d >= 0 ? 'up' : 'dn'}">${evTxt(e.a)} → ${evTxt(e.b)}</i>` : ''))(moveEval(gold, m))}</div>`;
     return `<div class="ccard">
-      <div class="ratingrow">${ratingCard(R, nick(r.name))}${ratingCard(RO, r.opp ? r.opp.champion + ' (soupeř)' : '')}</div>
+      <div class="ratingrow">${ratingCard(R, nick(r.name))}${ratingCard(RO, r.opp ? r.opp.champion + ' (soupeř)' : '')}<button class="btn small sharebtn" onclick="tcCard('${esc(g.gameId)}','${esc(r.name)}')" data-tip="Vyrobí obrázek s hodnocením hry ke sdílení do chatu">🖼 KARTA</button></div>
       ${top.length || low.length ? `<div class="topmoves">${top.length ? `<div><h5>✨ NEJLEPŠÍ TAHY</h5>${top.map(mini).join('')}</div>` : ''}${low.length ? `<div><h5>💀 NEJHORŠÍ TAHY</h5>${low.map(mini).join('')}</div>` : ''}</div>` : ''}
+      ${laneCurveHtml(r)}
       <div class="chead"><b>${esc(nick(r.name))} · ${esc(r.champion)}</b>${r.opp ? `<span class="muted">vs ${esc(r.opp.champion)}</span>` : ''}</div>
       <div class="accrow"><div class="acc ${accCls(r.accuracy)}" data-tip="Přesnost ve stylu chess.com: průměr hodnocení všech tvých tahů (killy, smrti, objektivy, promarněné šance), hrubky strhávají navíc."><small>PŘESNOST</small>${r.accuracy}</div>${r.opp ? `<div class="acc opp ${accCls(r.opp.accuracy)}" data-tip="Přesnost lane soupeře spočítaná stejně"><small>${esc(r.opp.champion)}</small>${r.opp.accuracy}</div>` : ''}${r.phase.lane != null || r.phase.late != null ? `<div class="elo" data-tip="Přesnost zvlášť v lane fázi (do 14:00) a ve zbytku hry">🛣 lajna <b>${r.phase.lane ?? '—'}</b><br>⚔️ zbytek <b>${r.phase.late ?? '—'}</b></div>` : ''}</div>
       <div class="cnts">${cnt}</div>
@@ -641,6 +642,170 @@ export function renderChess() {
 }
 
 
+// ---------------------------------------------------------------- graf lajny: gold / CS / XP proti lane soupeři minutu po minutě
+function laneCurveHtml(r) {
+  const c = r.curve; if (!c || c.length < 4 || !r.opp) return '';
+  const gd = c.map(x => x[0] - x[1]), cd = c.map(x => x[2] - x[3]), xd = c.map(x => x[4] - x[5]);
+  const W = 600, H = 120, n = c.length - 1, mx = Math.max(600, ...gd.map(Math.abs)) * 1.1, cmx = Math.max(12, ...cd.map(Math.abs)) * 1.1, xmx = Math.max(400, ...xd.map(Math.abs)) * 1.1;
+  const X = i => (i / n) * W, line = (arr, m, col, w, dash) => `<polyline points="${arr.map((v, i) => `${X(i).toFixed(1)},${(H / 2 - (v / m) * (H / 2 - 6)).toFixed(1)}`).join(' ')}" fill="none" stroke="${col}" stroke-width="${w}"${dash ? ' stroke-dasharray="5 4"' : ''}/>`;
+  // zlom: minuta s největším propadem goldu za 2 minuty
+  let br = null; for (let i = 2; i <= n; i++) { const d = gd[i] - gd[i - 2]; if (d <= -400 && (!br || d < br.d)) br = { i, d }; }
+  let up = null; for (let i = 2; i <= n; i++) { const d = gd[i] - gd[i - 2]; if (d >= 400 && (!up || d > up.d)) up = { i, d }; }
+  const mark = (m, col, txt) => (m ? `<line x1="${X(m.i)}" x2="${X(m.i)}" y1="0" y2="${H}" stroke="${col}" stroke-width="2" stroke-dasharray="3 3"/><text x="${Math.min(W - 90, X(m.i) + 4)}" y="14" fill="${col}" font-size="12">${txt}</text>` : '');
+  const at = (arr, m) => (arr[Math.min(m, n)] ?? null), fmt = v => (v == null ? '—' : (v >= 0 ? '+' : '') + v);
+  const lo = gd.reduce((m, v, i) => (v < gd[m] ? i : m), 0), hi = gd.reduce((m, v, i) => (v > gd[m] ? i : m), 0);
+  const extra = gd[lo] <= -500 ? ` Nejhůř to bylo v <b>${lo}. minutě</b> (${gd[lo]} g)${gd[n] > gd[lo] + 400 ? `, pak jsi to stáhl na ${fmt(gd[n])}` : ''}.` : gd[hi] >= 500 ? ` Největší náskok v <b>${hi}. minutě</b> (+${gd[hi]} g).` : '';
+  const verdict = (br && (!up || br.d < -up.d) ? `Lajna se zlomila v <b>${br.i - 2}.–${br.i}. minutě</b> (${br.d} g za 2 minuty). Najdi si ten moment v replayi.` : up ? `Nejvíc jsi lajnu rozjel v <b>${up.i - 2}.–${up.i}. minutě</b> (+${up.d} g za 2 minuty).` : 'Žádný prudký zlom, lajna se měnila postupně.') + extra;
+  return `<div class="curvebox"><div class="evalhead"><b>🛣 LAJNA PROTI ${esc(String(r.opp.champion).toUpperCase())}</b><span class="muted"><i class="lg g"></i>gold <i class="lg c"></i>CS <i class="lg x"></i>XP · nad čárou vedeš</span></div>
+    <svg class="evalg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><rect width="${W}" height="${H}" fill="#2b2926"/><rect y="0" width="${W}" height="${H / 2}" fill="#81b64c14"/>
+    <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#888" stroke-dasharray="4 4"/>${[5, 10].filter(t => t < n).map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H}" stroke="#ffffff22"/><text x="${X(t) + 3}" y="${H - 4}" fill="#888" font-size="11">${t}'</text>`).join('')}
+    ${line(xd, xmx, '#c9b6ff', 2, true)}${line(cd, cmx, '#5c8bb0', 2)}${line(gd, mx, '#f7c631', 3)}${mark(br, '#ff8a80', 'zlom')}${mark(up, '#9fe08a', 'rozjezd')}</svg>
+    <div class="evalfoot"><span>10:00 gold <b>${fmt(at(gd, 10))}</b> · CS <b>${fmt(at(cd, 10))}</b> · XP <b>${fmt(at(xd, 10))}</b></span><span>${n}:00 gold <b>${fmt(gd[n])}</b> · CS <b>${fmt(cd[n])}</b></span></div><p class="curvev">${verdict}</p></div>`;
+}
+
+// ---------------------------------------------------------------- MOZKOVNA: profily championů, tilt-o-metr, týdenní souhrn
+let brainTab = 'champs', brainSig = '';
+const gameRows = (d, n) => (d.games || []).filter(g => !g.remake && g.players?.some(p => p.name === n)).map(g => ({ g, p: g.players.find(p => p.name === n), c: g.story?.coach?.players?.find(x => x.name === n), R: tcRating(g, n) }));
+const isEarlyDeath = m => m.t < 600000 && /SMRT|DIVE|TURISTA|VÝMĚNA SE NEVYPLATILA|SHUTDOWN/.test(m.title) && GRADES[m.kind].score < 70;
+function champProfiles(d) {
+  const out = (d.players || []).map(pl => {
+    const n = pl.gameName, rows = gameRows(d, n), by = {};
+    rows.forEach(x => (by[x.p.champion] ||= []).push(x));
+    const cards = Object.entries(by).sort((a, b) => b[1].length - a[1].length).map(([ch, xs]) => {
+      const N = xs.length, w = xs.filter(x => x.g.win).length, avg = f => { const v = xs.map(f).filter(z => z != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+      const k = xs.reduce((s, x) => s + x.p.kills, 0), de = xs.reduce((s, x) => s + x.p.deaths, 0), as = xs.reduce((s, x) => s + x.p.assists, 0);
+      const laneWon = xs.filter(x => (x.p.lane?.goldXpAdv ?? 0) > 0 || (x.p.laneTl?.gold14 ?? -1) >= 500).length;
+      const idx = avg(x => x.R?.idx), acc = avg(x => x.c?.accuracy), tc = avg(x => x.p.score);
+      const errs = {}; xs.forEach(x => (x.c?.moves || []).filter(m => GRADES[m.kind].score < 50).forEach(m => { const t = kindTitle(m.title); errs[t] = (errs[t] || 0) + 1; }));
+      const err = Object.entries(errs).sort((a, b) => b[1] - a[1])[0];
+      const mu = {}; xs.filter(x => x.p.opp).forEach(x => { const o = (mu[x.p.opp.champion] ||= { n: 0, lw: 0, w: 0, early: 0 }); o.n++; o.w += x.g.win ? 1 : 0; o.lw += (x.p.lane?.goldXpAdv ?? 0) > 0 ? 1 : 0; o.early += (x.c?.moves || []).some(isEarlyDeath) ? 1 : 0; });
+      const bad = Object.entries(mu).filter(([, o]) => o.n >= 2 && o.lw / o.n < 0.5).sort((a, b) => a[1].lw / a[1].n - b[1].lw / b[1].n || b[1].n - a[1].n).slice(0, 3);
+      const good = Object.entries(mu).filter(([, o]) => o.n >= 2 && o.lw / o.n >= 0.6).sort((a, b) => b[1].lw / b[1].n - a[1].lw / a[1].n).slice(0, 2);
+      const muLine = ([c, o], kind) => `<div class="mu ${kind}">${kind === 'bad' ? '⚠️' : '✅'} proti <b>${esc(c)}</b>: lajna ${o.lw} z ${o.n}${o.early === o.n ? ', pokaždé smrt před 10:00' : o.early ? `, smrt před 10:00 v ${o.early} z ${o.n} her` : ''} · hry ${o.w}W ${o.n - o.w}L</div>`;
+      return `<div class="pchamp"><div class="pch"><img src="${DD}/cdn/${ddv}/img/champion/${esc(ch)}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><div><b>${esc(ch)}</b><span>${N} ${N === 1 ? 'hra' : N < 5 ? 'hry' : 'her'} · ${w}W ${N - w}L (${Math.round((w / N) * 100)} %)</span></div>${idx != null ? `<div class="prk" data-tip="Průměrný odhad ranku z TC a přesnosti">${esc(rankName(idx))}</div>` : ''}</div>
+        <div class="pst"><span data-tip="Průměrné Cracker score">TC <b>${tc != null ? Math.round(tc) : '—'}</b></span><span data-tip="Průměrná coach přesnost">♟ <b>${acc != null ? acc.toFixed(0) : '—'}</b></span><span>KDA <b>${((k + as) / Math.max(1, de)).toFixed(2)}</b></span><span data-tip="Lajna vyhraná podle Riotu (gold + XP ve 14:00)">lajna <b>${laneWon}/${N}</b></span></div>
+        ${err ? `<div class="mu">🔁 nejčastější chyba: <b>${esc(err[0])}</b> (${err[1]}×)</div>` : ''}${bad.map(m => muLine(m, 'bad')).join('')}${good.map(m => muLine(m, 'good')).join('')}</div>`;
+    }).join('');
+    return `<div class="pcol"><h3>${esc(nick(n))}</h3>${cards || '<p class="muted">Zatím žádné hry.</p>'}</div>`;
+  });
+  return `<div class="pgrid2">${out.join('')}</div><p class="muted small">Počítá se z načtených ranked her. Matchupy se ukážou, když proti stejnému championovi hraješ aspoň 2×.</p>`;
+}
+function tiltData(d, n) {
+  const rows = gameRows(d, n).filter(x => x.R).sort((a, b) => a.g.gameCreation - b.g.gameCreation);
+  let streak = 0, sess = 0, last = 0;
+  for (const x of rows) {
+    if (x.g.gameCreation - last > 2 * 3600e3) sess = 0;
+    x.lossesBefore = streak; x.nInSession = ++sess; last = x.g.gameCreation + x.g.gameDuration * 1000;
+    streak = x.g.win ? 0 : streak + 1;
+  }
+  const grp = f => { const m = {}; rows.forEach(x => { const k = f(x); if (k != null) (m[k] ||= []).push(x); }); return m; };
+  const stat = xs => (xs?.length ? { n: xs.length, idx: xs.reduce((s, x) => s + x.R.idx, 0) / xs.length, z: xs.reduce((s, x) => s + x.R.z, 0) / xs.length, wr: Math.round((xs.filter(x => x.g.win).length / xs.length) * 100) } : null);
+  const byL = grp(x => (x.lossesBefore >= 2 ? '2+' : String(x.lossesBefore))), byS = grp(x => (x.nInSession >= 5 ? '5+' : x.nInSession >= 3 ? '3–4' : '1–2'));
+  const byH = grp(x => { const h = new Date(x.g.gameCreation).getHours(); return h < 5 ? 'noc' : h < 12 ? 'ráno' : h < 18 ? 'odpoledne' : 'večer'; });
+  const now = Date.now(), lastG = rows[rows.length - 1];
+  const live = lastG && now - (lastG.g.gameCreation + lastG.g.gameDuration * 1000) < 2 * 3600e3 ? { streak, sess: lastG.nInSession } : null;
+  return { rows, L: ['0', '1', '2+'].map(k => [k, stat(byL[k])]), S: ['1–2', '3–4', '5+'].map(k => [k, stat(byS[k])]), H: ['ráno', 'odpoledne', 'večer', 'noc'].map(k => [k, stat(byH[k])]), live };
+}
+function tiltHtml(d) {
+  return `<div class="pgrid2">${(d.players || []).map(pl => {
+    const n = pl.gameName, T = tiltData(d, n); if (T.rows.length < 3) return `<div class="pcol"><h3>${esc(nick(n))}</h3><p class="muted">Málo her na tilt-o-metr.</p></div>`;
+    const base = T.L[0][1];
+    const bar = ([k, s], lbl) => { if (!s) return `<div class="tb"><span>${lbl(k)}</span><i></i><b class="muted">—</b></div>`; const div = base ? Math.round((s.idx - base.idx) * 10) / 10 : 0, w = Math.max(4, Math.min(100, 50 + s.z * 25)); return `<div class="tb" data-tip="${s.n} her · winrate ${s.wr} %"><span>${lbl(k)}</span><i><u style="width:${w}%;background:${s.z >= 0 ? '#81b64c' : s.z > -0.5 ? '#f7c631' : '#ca3431'}"></u></i><b>${esc(rankName(s.idx))}</b><small>${s.n} her · ${s.wr} % WR</small></div>`; };
+    const l2 = T.L[2][1], drop = base && l2 ? Math.round((base.idx - l2.idx) * 10) / 10 : null;
+    const s5 = T.S[2][1], s1 = T.S[0][1], dropS = s1 && s5 ? Math.round((s1.idx - s5.idx) * 10) / 10 : null;
+    const tips = [];
+    if (drop != null && l2.n >= 2) tips.push(drop >= 1 ? `Po 2+ prohrách v řadě hraješ asi o <b>${drop.toFixed(1)} divize hůř</b> (${esc(rankName(l2.idx))} místo ${esc(rankName(base.idx))}). Po druhé prohře je čas jít spát.` : drop <= -1 ? 'Prohry v řadě tě nerozhodí, spíš se vyhecuješ. Respekt.' : 'Po prohrách v řadě hraješ zhruba stejně. Tilt tě moc nebere.');
+    if (dropS != null && s5.n >= 2) tips.push(dropS >= 1 ? `Od 5. hry v jednom sezení jsi o <b>${dropS.toFixed(1)} divize horší</b>. Maraton se nevyplácí.` : 'Ani dlouhé sezení tě výrazně nezhorší.');
+    const bestH = T.H.filter(([, s]) => s && s.n >= 2).sort((a, b) => b[1].z - a[1].z)[0];
+    if (bestH) tips.push(`Nejlíp hraješ <b>${bestH[0]}</b> (${esc(rankName(bestH[1].idx))}).`);
+    let alert = '';
+    if (T.live) { const bad = T.live.streak >= 2 || T.live.sess >= 5; alert = `<div class="tilt ${bad ? 'bad' : 'ok'}">${bad ? '🚨 TILT ALERT' : '🟢 V POHODĚ'}: právě ${T.live.streak ? `${T.live.streak} ${T.live.streak === 1 ? 'prohra' : 'prohry'} v řadě` : 'žádná prohra v řadě'}, ${T.live.sess}. hra v sezení.${bad ? ' Vypni to a jdi spát. LP zítra nikam neutečou, ty ano.' : ''}</div>`; }
+    return `<div class="pcol"><h3>${esc(nick(n))}</h3>${alert}
+      <h5>Po kolika prohrách v řadě</h5>${T.L.map(x => bar(x, k => (k === '0' ? 'po výhře' : k === '1' ? 'po 1 prohře' : 'po 2+ prohrách'))).join('')}
+      <h5>Kolikátá hra v sezení</h5>${T.S.map(x => bar(x, k => k + '. hra')).join('')}
+      <h5>Denní doba</h5>${T.H.map(x => bar(x, k => k)).join('')}
+      ${tips.map(t => `<p class="tt">🧠 ${t}</p>`).join('')}</div>`;
+  }).join('')}</div><p class="muted small">Výkon = odhad ranku z TC a přesnosti v každé hře. Sezení končí, když mezi hrami uběhnou víc než 2 hodiny.</p>`;
+}
+let weekOff = 0;
+function weekRange(off) { const now = new Date(), day = (now.getDay() + 6) % 7, mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day - off * 7); return [mon.getTime(), mon.getTime() + 7 * 864e5]; }
+function weeklyText(d, off) {
+  const [a, b] = weekRange(off), gs = (d.games || []).filter(g => !g.remake && g.gameCreation >= a && g.gameCreation < b);
+  const fmtD = t => new Date(t).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' });
+  const L = [`🎪 **TrackerCracker – týden ${fmtD(a)}–${fmtD(b - 864e5)}**`];
+  if (!gs.length) return L.concat('', 'Tenhle týden žádný ranked. Buď jste šli ven, nebo vám spadl internet.').join('\n');
+  for (const pl of d.players || []) {
+    const n = pl.gameName, mine = gs.filter(g => g.players.some(p => p.name === n)); if (!mine.length) continue;
+    const w = mine.filter(g => g.win).length, lp = mine.map(g => d.lpMap?.[g.gameId]).filter(v => v !== undefined), lps = lp.reduce((s, v) => s + v, 0);
+    const R = mine.map(g => tcRating(g, n)).filter(Boolean), idx = R.length ? R.reduce((s, r) => s + r.idx, 0) / R.length : null;
+    const ch = {}; mine.forEach(g => { const c = g.players.find(p => p.name === n).champion; ch[c] = (ch[c] || 0) + 1; });
+    L.push(`**${nick(n)}**: ${mine.length} ${mine.length === 1 ? 'hra' : mine.length < 5 ? 'hry' : 'her'}, ${w}W ${mine.length - w}L${lp.length ? `, LP ${lps >= 0 ? '+' : ''}${lps}` : ''}${idx != null ? `, hrál jako **${rankName(idx)}**` : ''} · ${Object.entries(ch).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([c, k]) => `${c} ×${k}`).join(', ')}`);
+  }
+  const all = gs.flatMap(g => g.players.map(p => ({ g, p, c: g.story?.coach?.players?.find(x => x.name === p.name) })));
+  const pig = [...all].sort((x, y) => x.p.score - y.p.score)[0];
+  if (pig) L.push('', `🐷 **Prase týdne:** ${nick(pig.p.name)} na ${pig.p.champion}, ${pig.p.kills}/${pig.p.deaths}/${pig.p.assists}, Cracker score ${pig.p.score} (${pig.g.win ? 'výhra, ale stejně' : 'prohra'})`);
+  const mv = all.flatMap(x => (x.c?.moves || []).map(m => ({ ...m, x })));
+  const top = mv.filter(m => m.kind === 'brilliant' || m.kind === 'great').sort((p, q) => GRADES[q.kind].score - GRADES[p.kind].score)[0];
+  const bl = mv.filter(m => m.kind === 'blunder').sort((p, q) => q.x.g.gameCreation - p.x.g.gameCreation)[0];
+  if (top) L.push(`✨ **Tah týdne:** ${nick(top.x.p.name)} (${top.x.p.champion}) ${top.time} ${top.title} ${GRADES[top.kind].sym}`);
+  if (bl) L.push(`💀 **Hrubka týdne:** ${nick(bl.x.p.name)} (${bl.x.p.champion}) ${bl.time} ${bl.title} ??`);
+  const both = gs.filter(g => g.together && g.story?.coach?.players?.length === 2);
+  if (both.length && d.players?.length === 2) { const [p1, p2] = d.players.map(p => p.gameName); const w1 = both.filter(g => { const c = g.story.coach.players; return (c.find(x => x.name === p1)?.accuracy || 0) > (c.find(x => x.name === p2)?.accuracy || 0); }).length; L.push(`♟ **Duel v přesnosti:** ${nick(p1)} ${w1} : ${both.length - w1} ${nick(p2)}`); }
+  const errs = {}; mv.filter(m => GRADES[m.kind].score < 50).forEach(m => { const t = kindTitle(m.title); errs[t] = (errs[t] || 0) + 1; });
+  const e = Object.entries(errs).sort((x, y) => y[1] - x[1])[0]; if (e) L.push(`🔁 **Chyba týdne:** ${e[0]} (${e[1]}×)`);
+  const ff = gs.filter(g => g.tags?.some(t => /FF15|FF20/.test(t))).length; if (ff) L.push(`🏳️ Vzdáno: ${ff}×`);
+  L.push('', '<https://trackercracker.hostingsurge.app>');
+  return L.join('\n');
+}
+export function renderBrain(force) {
+  const el = $('brain'), d = window.tcData?.(); if (!el || !d) return;
+  const sig = brainTab + ':' + weekOff + ':' + (d.games || []).length + ':' + (d.games || []).filter(g => g.story?.coach).length;
+  if (!force && sig === brainSig) return; brainSig = sig;
+  const tabs = [['champs', '🎭 PROFILY CHAMPIONŮ'], ['tilt', '🌡 TILT-O-METR'], ['week', '📰 TÝDENNÍ SOUHRN']];
+  let body = '';
+  if (brainTab === 'champs') body = champProfiles(d);
+  else if (brainTab === 'tilt') body = tiltHtml(d);
+  else { const txt = weeklyText(d, weekOff); body = `<div class="filters"><button class="btn small" aria-pressed="${weekOff === 0}" data-wk="0">TENHLE TÝDEN</button><button class="btn small" aria-pressed="${weekOff === 1}" data-wk="1">MINULÝ TÝDEN</button><button class="btn small pink" id="wkCopy">📋 ZKOPÍROVAT NA DISCORD</button></div><textarea id="wkText" class="wktext" readonly>${esc(txt)}</textarea><p class="muted small">Souhrn se skládá sám z her v daném týdnu (pondělí–neděle). Stačí zkopírovat a vložit do Discordu, formátování (tučné písmo) se tam převede samo.</p>`; }
+  el.innerHTML = `<div class="filters">${tabs.map(([k, t]) => `<button class="btn small" aria-pressed="${brainTab === k}" data-bt="${k}">${t}</button>`).join('')}</div>${body}`;
+  el.querySelectorAll('[data-bt]').forEach(b => (b.onclick = () => { brainTab = b.dataset.bt; renderBrain(true); }));
+  el.querySelectorAll('[data-wk]').forEach(b => (b.onclick = () => { weekOff = +b.dataset.wk; renderBrain(true); }));
+  const cp = $('wkCopy'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText($('wkText').value); cp.textContent = '✅ ZKOPÍROVÁNO'; } catch { $('wkText').select(); document.execCommand('copy'); cp.textContent = '✅ ZKOPÍROVÁNO'; } };
+}
+
+// ---------------------------------------------------------------- karta ke sdílení (PNG)
+async function shareCard(gameId, name) {
+  const d = window.tcData?.(), g = d?.games?.find(x => x.gameId === gameId); if (!g) return;
+  const p = g.players.find(x => x.name === name), c = g.story?.coach?.players?.find(x => x.name === name), R = tcRating(g, name); if (!p) return;
+  try { await document.fonts.ready; } catch {}
+  const img0 = await new Promise(res => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = `${DD}/cdn/img/champion/splash/${p.champion}_0.jpg`; });
+  const draw = img => {
+  const W = 1200, H = 630, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+  x.fillStyle = '#1a1110'; x.fillRect(0, 0, W, H);
+  if (img) { const s = Math.max(W / img.width, H / img.height); x.globalAlpha = 0.45; x.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s); x.globalAlpha = 1; }
+  const gr = x.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, '#1a1110f2'); gr.addColorStop(0.65, '#1a1110cc'); gr.addColorStop(1, '#1a111044'); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+  x.fillStyle = g.win ? '#22a447' : '#e8262b'; x.fillRect(0, 0, 18, H);
+  const T = (t, px, y, size, col, font = 'Bangers') => { x.font = `${size}px "${font}", Impact, sans-serif`; x.fillStyle = col; x.fillText(t, px, y); };
+  T('TRACKERCRACKER', 60, 70, 34, '#ffcc00', 'Luckiest Guy');
+  T(`${nick(p.name)} · ${p.champion}`, 60, 150, 76, '#fff');
+  T(`${g.win ? 'VÝHRA' : 'PROHRA'} · ${p.kills}/${p.deaths}/${p.assists} · ${Math.round(g.gameDuration / 60)} min · TC ${p.score} (${p.grade})`, 60, 205, 36, g.win ? '#9fe08a' : '#ff8a80');
+  if (R) { T('HRÁL JAKO', 60, 290, 30, '#aaa'); T(R.rank.toUpperCase(), 60, 370, 92, '#ffcc00', 'Luckiest Guy'); T(`♟ ~${R.elo} Elo · ${deltaTxt(R)}`, 60, 415, 30, '#ddd', 'Patrick Hand'); }
+  if (c) {
+    T(`PŘESNOST ${c.accuracy} %`, 60, 480, 40, '#81b64c');
+    const worst = [...c.moves].sort((a, b) => GRADES[a.kind].score - GRADES[b.kind].score)[0], best = c.bestMove;
+    if (best && GRADES[best.kind].score >= 85) T(`${GRADES[best.kind].sym} ${best.time} ${best.title}`.slice(0, 60), 60, 530, 30, '#5fd3cd', 'Patrick Hand');
+    if (worst && GRADES[worst.kind].score < 60) T(`${GRADES[worst.kind].sym} ${worst.time} ${worst.title}`.slice(0, 60), 60, 572, 30, '#ff8a80', 'Patrick Hand');
+  }
+  T('trackercracker.hostingsurge.app', W - 420, H - 24, 26, '#888', 'Patrick Hand');
+  try { return cv.toDataURL('image/png'); } catch { return null; }
+  };
+  const url = draw(img0) || draw(null);
+  const M = $('modal'); $('modalTitle').textContent = '🖼 KARTA KE SDÍLENÍ'; M.classList.add('open');
+  if (!url) { $('modalBody').innerHTML = '<p>Obrázek se nepodařilo vyrobit (prohlížeč zablokoval splash art). Zkus to znovu.</p>'; return; }
+  $('modalBody').innerHTML = `<div class="sharecard"><img src="${url}" alt="karta"><div class="filters" style="margin-top:12px"><a class="btn" download="trackercracker-${esc(nick(p.name))}-${esc(p.champion)}.png" href="${url}">⬇ STÁHNOUT PNG</a><button class="btn pink" id="cardCopy">📋 ZKOPÍROVAT OBRÁZEK</button></div><p class="muted small">Zkopírovaný obrázek vložíš rovnou do Discordu nebo Messengeru (Ctrl+V).</p></div>`;
+  $('cardCopy').onclick = async () => { try { const blob = await (await fetch(url)).blob(); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); $('cardCopy').textContent = '✅ ZKOPÍROVÁNO'; } catch { $('cardCopy').textContent = '❌ PROHLÍŽEČ NEDOVOLIL, STÁHNI PNG'; } };
+}
+window.tcCard = shareCard;
+
 // ---------------------------------------------------------------- mobilní navigace: spodní lišta + vysouvací menu
 function initMobileNav() {
   const nav = $('nav'); if (!nav || $('mnav')) return;
@@ -672,7 +837,8 @@ function initMobileNav() {
 export function initExtra() {
   window.openReport = openReport2;
   initMobileNav();
-  setInterval(renderChess, 2500); setTimeout(renderChess, 800);
+  setInterval(() => { renderChess(); renderBrain(); }, 2500); setTimeout(() => { renderChess(); renderBrain(); }, 800);
+  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st16/')).forEach(r => c.delete(r)))); } catch {}
   initTips();
   if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
   document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });

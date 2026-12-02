@@ -41,6 +41,19 @@ export function analyzeCoach(match, timeline, duoPuuids) {
     f.i0 = Math.floor(f.start / 60000); f.i1 = Math.ceil(f.end / 60000);
     return f;
   });
+  // respawn: Riot death timer podle levelu, po 15. minutě roste (max +50 % ve 30:00)
+  const BASE_RESP = [6, 6, 8, 8, 10, 12, 16, 21, 26, 32.5, 35, 37.5, 40, 42.5, 45, 47.5, 50, 52.5];
+  const respawnMs = (pid, t) => { const lv = fr(t)[pid]?.level || 1, m = t / 60000; return BASE_RESP[Math.min(17, lv - 1)] * (1 + Math.min(0.5, Math.max(0, m - 15) * (0.5 / 15))) * 1000; };
+  const deadUntil = kills.map(k => ({ pid: k.victimId, from: k.timestamp, to: k.timestamp + respawnMs(k.victimId, k.timestamp) }));
+  const aliveAt = (teamId, T) => info.participants.filter(o => o.teamId === teamId && !deadUntil.some(d => d.pid === o.participantId && d.from <= T && d.to > T)).length;
+  // smrt „před objektivem“ se počítá jen když: soupeř vzal objektiv, zatímco jsi byl mrtvý (+10 s na cestu), a v tu chvíli měli přesilu živých
+  const objWhileDead = (pid, team, t) => {
+    const until = t + respawnMs(pid, t) + 10000;
+    const o = epic.find(o => (o.killerTeamId ?? P[o.killerId]?.teamId) !== team && o.timestamp > t && o.timestamp <= until && o.monsterType !== 'HORDE');
+    if (!o) return null;
+    const ours = aliveAt(team, o.timestamp), theirs = aliveAt(team === 100 ? 200 : 100, o.timestamp);
+    return { o, ours, theirs, decisive: theirs > ours };
+  };
   const catches = [];
   const review = p => {
     const id = p.participantId, team = p.teamId, moves = [];
@@ -67,7 +80,7 @@ export function analyzeCoach(match, timeline, duoPuuids) {
       } else if (e.victimId === id) {
         const nInv = inv.length, pos = e.position;
         const underTower = pos && enemyTowers.some(([x, y]) => Math.hypot(pos.x - x, pos.y - y) < 950);
-        const objAfter = epic.find(o => (o.killerTeamId ?? P[o.killerId]?.teamId) !== team && o.timestamp > t && o.timestamp - t < 90000 && o.monsterType !== 'HORDE');
+        const ow = objWhileDead(id, team, t), objAfter = ow?.decisive ? ow.o : null;
         const gave = e.shutdownBounty || e.bounty || 0;
         const seed = t + id;
         // trade: za tvoji smrt tým ve stejném fightu zabil soupeře. Vyplatilo se to v goldu?
@@ -86,7 +99,7 @@ export function analyzeCoach(match, timeline, duoPuuids) {
         }
         const allyNear = pos ? info.participants.some(o => o.teamId === team && o.participantId !== id && dist(fr(t)[o.participantId]?.position, pos) < 2200) : true;
         if (!allyNear && nInv >= 2 && mins >= 12 && !objAfter) { catches.push({ name: p.riotIdGameName, champion: p.championName, team, time: clock(t) }); add(t, 'mistake', `CHYCENÝ TURISTA (${nInv} na tebe, nikdo z týmu poblíž)`, 'Byl jsi na mapě sám a chytili tě ve víc lidech. Klasický catch: farmil jsi sidelane nebo jsi šel wardovat bez vize a tým stál jinde.', 'Když nevidíš na mapě aspoň 3 enemy, nechoď sám do jejich jungle. Pushni vlnu a vrať se k týmu.'); }
-        else if (objAfter) add(t, 'blunder', `SMRT PŘED OBJEKTIVEM (${monName(objAfter)} v ${clock(objAfter.timestamp)})`, `Umřel jsi ${Math.round((objAfter.timestamp - t) / 1000)} s před tím, než soupeř vzal ${monName(objAfter)}. Tým hrál bez tebe a objektiv šel zadarmo.`, 'Minutu před objektivem nefacecheckuj křoví, resetuj včas a přijď k pitu s týmem a s full HP.');
+        else if (objAfter) add(t, 'blunder', `SMRT PŘED OBJEKTIVEM (${monName(objAfter)} v ${clock(objAfter.timestamp)})`, `Umřel jsi ${Math.round((objAfter.timestamp - t) / 1000)} s před tím, než soupeř vzal ${monName(objAfter)}, a v tu chvíli jsi byl pořád na šedé obrazovce. Živých bylo ${ow.ours} vašich proti ${ow.theirs} jejich, takže tým objektiv nemohl bránit.`, 'Minutu před objektivem nefacecheckuj křoví, resetuj včas a přijď k pitu s týmem a s full HP.');
         else if (underTower && mins < 15) add(t, 'blunder', `DIVE POD VĚŽ (${k?.championName})`, 'Smrt pod nepřátelskou věží v lane fázi. Věž v early dává obrovský damage a soupeř to ví.', 'Dive jen s junglerem, se 2+ levely náskok nebo když soupeř nemá summonery. Jinak to nech být.');
         else if (gave >= 600) add(t, 'blunder', `ODEVZDANÝ SHUTDOWN (${gave} g)`, `S bounty ${gave} g na hlavě jsi umřel a soupeř si ho vzal. Tímhle se z vyhrané hry stává vyrovnaná.`, 'Když máš bounty, hraj s vizí a s týmem. Tvůj život má teď cenu jako drak.');
         else if (nInv === 1 && mins < 14) add(t, 'mistake', `SOLO SMRT V LAJNĚ (${k?.championName})`, pick(['Prohraný 1v1. Buď špatný trade, nebo jsi nepočítal jeho damage.', 'Soupeř tě dal sám. Lajna se tím otočila.', 'Trade, který neměl proběhnout.'], seed), 'Sleduj cooldowny a level soupeře. Na levelu 2, 3 a 6 přichází powerspike a právě tehdy se umírá.');
@@ -150,6 +163,8 @@ export function analyzeCoach(match, timeline, duoPuuids) {
     const r = review(p);
     const opp = info.participants.find(o => o.teamId !== p.teamId && o.teamPosition && o.teamPosition === p.teamPosition);
     if (opp) { const o = review(opp); r.opp = { name: o.name, champion: o.champion, accuracy: o.accuracy, elo: o.elo, counts: o.counts }; }
+    // křivka lajny minutu po minutě do 15:00: [gold, CS, XP] tvoje a soupeře
+    if (opp) r.curve = frames.slice(0, 16).map(f => { const a = f.participantFrames?.[p.participantId], b = f.participantFrames?.[opp.participantId]; if (!a || !b) return null; const cs = x => (x.minionsKilled || 0) + (x.jungleMinionsKilled || 0); return [a.totalGold || 0, b.totalGold || 0, cs(a), cs(b), a.xp || 0, b.xp || 0]; }).filter(Boolean);
     r.summary = coachSummary(r);
     return r;
   });
