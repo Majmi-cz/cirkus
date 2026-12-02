@@ -1,0 +1,1 @@
+export const NICKS={majmi:{nom:"Majmi",gen:"Majmiho",dat:"Majmimu",acc:"Majmiho",ins:"Majmim",voc:"Majmi"},kruci:{nom:"Renho",gen:"Renha",dat:"Renhovi",acc:"Renha",ins:"Renhem",voc:"Renho"}},nm=(o,n="nom")=>NICKS[String(o||"").toLowerCase()]?.[n]||o,isDuoName=o=>!!NICKS[String(o||"").toLowerCase()];

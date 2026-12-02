@@ -1,0 +1,165 @@
+// Coach rozbor ve stylu chess.com: každý důležitý „tah“ (kill, smrt, objektiv, nevyužitá šance)
+// dostane hodnocení !! ! ★ ✓ ?! ✕ ? ?? s komentářem trenéra a lepším tahem. Běží na serveru (op=story).
+const clock = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const dist = (a, b) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 1e9);
+const DRAGON = { x: 9866, y: 4414 }, BARON = { x: 5007, y: 10471 };
+const RED_T = [[13866, 4505], [13327, 8226], [8955, 8510], [9767, 10113], [4318, 13875], [7943, 13411], [13624, 10572], [11134, 11207], [10481, 13650]];
+const BLUE_T = [[10504, 1029], [6919, 1483], [5846, 6396], [5048, 4812], [981, 10441], [1512, 6699], [3651, 3696], [1169, 4287], [4281, 1253]];
+export const GRADES = {
+  brilliant: { sym: '!!', label: 'Brilantní', score: 100 },
+  great: { sym: '!', label: 'Skvělý tah', score: 100 },
+  best: { sym: '★', label: 'Nejlepší tah', score: 98 },
+  good: { sym: '✓', label: 'Dobrý', score: 88 },
+  inaccuracy: { sym: '?!', label: 'Nepřesnost', score: 62 },
+  miss: { sym: '✕', label: 'Promarněná šance', score: 50 },
+  mistake: { sym: '?', label: 'Chyba', score: 35 },
+  blunder: { sym: '??', label: 'Hrubka', score: 8 }
+};
+const pick = (arr, seed) => arr[Math.abs(seed) % arr.length];
+
+export function analyzeCoach(match, timeline, duoPuuids) {
+  const info = match.info, frames = timeline.info.frames || [], P = {};
+  for (const p of info.participants) P[p.participantId] = p;
+  const duo = info.participants.filter(p => duoPuuids.includes(p.puuid));
+  if (!duo.length) return null;
+  const events = frames.flatMap(f => f.events || []);
+  const kills = events.filter(e => e.type === 'CHAMPION_KILL');
+  const epic = events.filter(e => e.type === 'ELITE_MONSTER_KILL');
+  const builds = events.filter(e => e.type === 'BUILDING_KILL');
+  const posAt = (pid, t) => frames[Math.min(frames.length - 1, Math.max(0, Math.round(t / 60000)))]?.participantFrames?.[pid]?.position;
+  const firstKill = kills[0];
+  const monName = e => (e.monsterType === 'DRAGON' ? (e.monsterSubType === 'ELDER_DRAGON' ? 'Elder drak' : 'drak') : e.monsterType === 'BARON_NASHOR' ? 'Baron' : e.monsterType === 'RIFTHERALD' ? 'Herald' : e.monsterType === 'HORDE' ? 'grubové' : e.monsterType === 'ATAKHAN' ? 'Atakhan' : 'objektiv');
+
+  const fr = t => frames[Math.min(frames.length - 1, Math.max(0, Math.round(t / 60000)))]?.participantFrames || {};
+  const dmgAt = (pid, i) => frames[Math.min(frames.length - 1, Math.max(0, i))]?.participantFrames?.[pid]?.damageStats?.totalDamageDoneToChampions ?? null;
+  // teamfighty: shluky killů (mezera max 15 s), aspoň 3 killy, po 12. minutě
+  const fights = [];
+  for (const e of kills) { const f = fights[fights.length - 1]; if (f && e.timestamp - f.end <= 15000) { f.end = e.timestamp; f.ev.push(e); } else fights.push({ start: e.timestamp, end: e.timestamp, ev: [e] }); }
+  const bigFights = fights.filter(f => f.ev.length >= 3 && f.start >= 12 * 60000).map(f => {
+    const pts = f.ev.map(e => e.position).filter(Boolean);
+    f.pos = pts.length ? { x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length } : null;
+    f.i0 = Math.floor(f.start / 60000); f.i1 = Math.ceil(f.end / 60000);
+    return f;
+  });
+  const catches = [];
+  const review = p => {
+    const id = p.participantId, team = p.teamId, moves = [];
+    const enemyTowers = team === 100 ? RED_T : BLUE_T;
+    const opp = info.participants.find(o => o.teamId !== team && o.teamPosition && o.teamPosition === p.teamPosition);
+    const add = (t, kind, title, comment, better) => moves.push({ t, time: clock(t), kind, title, comment, better: better || null });
+    const enemiesNear = (t, pos) => info.participants.filter(o => o.teamId !== team && dist(posAt(o.participantId, t), pos) < 1600).length;
+
+    for (const e of kills) {
+      const inv = [e.killerId, ...(e.assistingParticipantIds || [])];
+      const t = e.timestamp, mins = t / 60000, v = P[e.victimId], k = P[e.killerId];
+      if (e.killerId === id) {
+        const solo = !(e.assistingParticipantIds || []).length;
+        const near = e.position ? enemiesNear(t, e.position) : 1;
+        if ((e.multiKillLength || 0) >= 3) add(t, 'brilliant', `${['', '', '', 'TRIPLE', 'QUADRA', 'PENTA'][Math.min(5, e.multiKillLength)]} KILL`, `Brutální fight, ${e.multiKillLength} killy v jedné sekvenci. Tohle se do highlightů dává, ne do rozboru chyb.`);
+        else if (solo && near >= 2) add(t, 'brilliant', `OUTPLAY 1v${near} na ${v?.championName}`, `Sólo kill, zatímco kolem byli ${near} nepřátelé. Riskantní, ale vyšlo to. Šachově řečeno: oběť dámy, která sedla.`);
+        else if (firstKill === e) add(t, 'great', `FIRST BLOOD na ${v?.championName}`, 'První krev hry. Lajna se tím naklonila na tvoji stranu a gold navíc přišel brzo.');
+        else if ((e.shutdownBounty || 0) >= 500) add(t, 'great', `SHUTDOWN ${v?.championName} (+${e.shutdownBounty} g)`, 'Sebral jsi rozjetému soupeři bounty. Přesně takhle se otáčí hry.');
+        else if (solo) add(t, 'great', `SOLO KILL na ${v?.championName}`, mins < 14 ? 'Vyhraný 1v1 v lajně. Soupeř šel do base a ty máš tempo.' : 'Čistý pick bez pomoci.');
+        else add(t, mins < 14 || inv.length <= 3 ? 'best' : 'good', `KILL na ${v?.championName}`, inv.length >= 4 ? 'Kill v teamfightu, kde jste ho přečíslili. Správně, ale bez zásluh navíc.' : 'Dobře zahraná výměna s parťákem.');
+      } else if ((e.assistingParticipantIds || []).includes(id)) {
+        if (firstKill === e) add(t, 'good', `ASIST NA FIRST BLOOD (${v?.championName})`, 'Pomohl jsi k první krvi.');
+        else if ((e.shutdownBounty || 0) >= 500) add(t, 'good', `ASIST NA SHUTDOWN (${v?.championName})`, 'Podíl na sundání rozjetého soupeře.');
+      } else if (e.victimId === id) {
+        const nInv = inv.length, pos = e.position;
+        const underTower = pos && enemyTowers.some(([x, y]) => Math.hypot(pos.x - x, pos.y - y) < 950);
+        const objAfter = epic.find(o => (o.killerTeamId ?? P[o.killerId]?.teamId) !== team && o.timestamp > t && o.timestamp - t < 90000 && o.monsterType !== 'HORDE');
+        const gave = e.shutdownBounty || e.bounty || 0;
+        const seed = t + id;
+        const allyNear = pos ? info.participants.some(o => o.teamId === team && o.participantId !== id && dist(fr(t)[o.participantId]?.position, pos) < 2200) : true;
+        if (!allyNear && nInv >= 2 && mins >= 12 && !objAfter) { catches.push({ name: p.riotIdGameName, champion: p.championName, team, time: clock(t) }); add(t, 'mistake', `CHYCENÝ TURISTA (${nInv} na tebe, nikdo z týmu poblíž)`, 'Byl jsi na mapě sám a chytili tě ve víc lidech. Klasický catch: farmil jsi sidelane nebo jsi šel wardovat bez vize a tým stál jinde.', 'Když nevidíš na mapě aspoň 3 enemy, nechoď sám do jejich jungle. Pushni vlnu a vrať se k týmu.'); }
+        else if (objAfter) add(t, 'blunder', `SMRT PŘED OBJEKTIVEM (${monName(objAfter)} v ${clock(objAfter.timestamp)})`, `Umřel jsi ${Math.round((objAfter.timestamp - t) / 1000)} s před tím, než soupeř vzal ${monName(objAfter)}. Tým hrál bez tebe a objektiv šel zadarmo.`, 'Minutu před objektivem nefacecheckuj křoví, resetuj včas a přijď k pitu s týmem a s full HP.');
+        else if (underTower && mins < 15) add(t, 'blunder', `DIVE POD VĚŽ (${k?.championName})`, 'Smrt pod nepřátelskou věží v lane fázi. Věž v early dává obrovský damage a soupeř to ví.', 'Dive jen s junglerem, se 2+ levely náskok nebo když soupeř nemá summonery. Jinak to nech být.');
+        else if (gave >= 600) add(t, 'blunder', `ODEVZDANÝ SHUTDOWN (${gave} g)`, `S bounty ${gave} g na hlavě jsi umřel a soupeř si ho vzal. Tímhle se z vyhrané hry stává vyrovnaná.`, 'Když máš bounty, hraj s vizí a s týmem. Tvůj život má teď cenu jako drak.');
+        else if (nInv === 1 && mins < 14) add(t, 'mistake', `SOLO SMRT V LAJNĚ (${k?.championName})`, pick(['Prohraný 1v1. Buď špatný trade, nebo jsi nepočítal jeho damage.', 'Soupeř tě dal sám. Lajna se tím otočila.', 'Trade, který neměl proběhnout.'], seed), 'Sleduj cooldowny a level soupeře. Na levelu 2, 3 a 6 přichází powerspike a právě tehdy se umírá.');
+        else if (underTower) add(t, 'mistake', `SMRT POD JEJICH VĚŽÍ (${k?.championName})`, 'Pod jejich věží se umírá snadno. Byla ta honička za tím killem vůbec potřeba?', 'Za low HP soupeřem pod věž nechoď, pokud věž netankuje někdo jiný.');
+        else if (nInv >= 3 && mins >= 14) add(t, 'inaccuracy', `SMRT V TEAMFIGHTU (${nInv} na tebe)`, 'Šli na tebe ve třech a víc. Někdy je to tvoje práce, často je to špatná pozice.', 'Stůj za frontlinou a nech je, ať použijí CC na někoho jiného.');
+        else if (mins >= 14 && !e.assistingParticipantIds?.length) add(t, 'mistake', `PICKNUTÝ SÓLO (${k?.championName})`, 'Chytil tě jeden hráč mimo tým. Klasický sidelane bez vize.', 'Na sidelane jen s wardem v jejich jungli a když víš, kde je většina enemy týmu.');
+        else add(t, 'inaccuracy', `SMRT (${k?.championName})`, pick(['Smrt bez velkých následků, ale šedá obrazovka je ztracený farm.', 'Malá chyba, ale chyba.', 'Tohle šlo přežít s lepší pozicí.'], seed), 'Před vstupem do fightu se podívej na minimapu: kde je jejich jungler?');
+      }
+    }
+    // objektivy a věže
+    for (const o of epic) {
+      const ours = (o.killerTeamId ?? P[o.killerId]?.teamId) === team;
+      const inv = [o.killerId, ...(o.assistingParticipantIds || [])].includes(id);
+      if (ours && inv && o.monsterType !== 'HORDE') add(o.timestamp, o.monsterType === 'BARON_NASHOR' || o.monsterSubType === 'ELDER_DRAGON' ? 'great' : 'best', `${monName(o).toUpperCase()} PRO VÁS`, 'Byl jsi u objektivu. Přesně tam, kde jsi měl být.');
+      else if (!ours && o.monsterType !== 'HORDE') {
+        const pos = posAt(id, o.timestamp), pit = o.monsterType === 'BARON_NASHOR' ? BARON : DRAGON;
+        const dead = kills.some(k => k.victimId === id && o.timestamp - k.timestamp >= 0 && o.timestamp - k.timestamp < 40000);
+        if (!dead && dist(pos, pit) > 7000 && o.timestamp > 8 * 60000) add(o.timestamp, 'inaccuracy', `${monName(o).toUpperCase()} PRO NĚ, TY DALEKO`, `Soupeř bral ${monName(o)} a ty jsi byl na druhé straně mapy. Buď jsi měl tlačit lajnu jako kompenzaci, nebo přijít.`, 'Minutu před objektivem pushni vlnu a přesuň se k pitu.');
+      }
+    }
+    for (const b of builds) if ((b.killerId === id || (b.assistingParticipantIds || []).includes(id)) && b.teamId !== team && b.buildingType === 'TOWER_BUILDING') add(b.timestamp, 'good', 'VĚŽ SUNDANÁ', 'Podíl na věži = gold pro celý tým a víc mapy.');
+    for (const f of bigFights) {
+      const oursDied = f.ev.filter(e => P[e.victimId]?.teamId === team).length, theirsDied = f.ev.length - oursDied;
+      const inFight = f.ev.some(e => e.killerId === id || e.victimId === id || (e.assistingParticipantIds || []).includes(id)) || (f.pos && dist(fr(f.start)[id]?.position, f.pos) < 2500);
+      const deadBefore = kills.some(k => k.victimId === id && f.start - k.timestamp > 0 && f.start - k.timestamp < 40000);
+      const won = theirsDied > oursDied, tf = `TEAMFIGHT ${clock(f.start)} (${theirsDied}:${oursDied})`;
+      if (!inFight) { if (!deadBefore && !won && f.pos && dist(fr(f.start)[id]?.position, f.pos) > 5000) add(f.start, 'inaccuracy', `CHYBĚL VE FIGHTU ${clock(f.start)} (${theirsDied}:${oursDied})`, 'Tým bojoval a ty jsi byl daleko. Prohraný fight 4v5.', 'Když se tým schází k objektivu nebo k fightu, buď tam. Splitpush má smysl jen když tě někdo jde chytat.'); continue; }
+      const mine = dmgAt(id, f.i1) != null && dmgAt(id, f.i0) != null ? dmgAt(id, f.i1) - dmgAt(id, f.i0) : null;
+      if (mine == null) continue;
+      const allies = info.participants.filter(o => o.teamId === team);
+      const teamD = allies.reduce((a, o) => a + Math.max(0, (dmgAt(o.participantId, f.i1) ?? 0) - (dmgAt(o.participantId, f.i0) ?? 0)), 0);
+      if (teamD < 2500) continue;
+      const share = mine / teamD, sup = p.teamPosition === 'UTILITY', pct = Math.round(share * 100);
+      if (share < (sup ? 0.05 : 0.11)) add(f.start, won ? 'inaccuracy' : 'mistake', `${tf}: JEN ${pct} % DAMAGE TÝMU`, `Ve fightu jsi byl, ale udělal jsi jen ${Math.round(mine)} damage (${pct} % týmu). Nejspíš minutý ult nebo hlavní skill, nebo jsi do fightu nedosáhl. Riot neposílá jednotlivé casty, tak to odhaduju z damage.`, 'Ult a hlavní skillshot drž na jistý cíl (CC od parťáka, flash soupeře). Netrefit ult na začátku fightu je jako hrát 4v5.');
+      else if (share >= 0.35 && won) add(f.start, 'great', `${tf}: ${pct} % DAMAGE TÝMU`, `Táhl jsi teamfight: ${Math.round(mine)} damage, ${pct} % celého týmu. Fight vyhraný.`);
+    }
+    // promarněné šance: lane soupeř pod 100 HP blízko tebe a přežil
+    if (opp) for (let i = 2; i <= Math.min(14, frames.length - 1); i++) {
+      const f = frames[i].participantFrames || {}, of = f[opp.participantId], me = f[id];
+      const hp = of?.championStats?.health, max = of?.championStats?.healthMax;
+      if (!of || !me || hp == null || !max || hp <= 0 || (hp >= 100 && hp / max > 0.1)) continue;
+      const t = frames[i].timestamp ?? i * 60000;
+      if (dist(of.position, me.position) > 1800) continue;
+      if (kills.some(k => k.victimId === opp.participantId && k.timestamp >= t - 3000 && k.timestamp <= t + 25000)) continue;
+      add(t, 'miss', `${opp.championName} UTEKL S ${Math.round(hp)} HP`, `Soupeř měl ${Math.round(hp)} HP a byl kousek od tebe. Kill byl zadarmo a odešel po svých.`, 'S takhle low soupeřem použij ignite, flash na dorážku nebo aspoň autoattack. Neplánuj, dorážej.');
+    }
+    moves.sort((a, b) => a.t - b.t);
+    const counts = Object.fromEntries(Object.keys(GRADES).map(k => [k, moves.filter(m => m.kind === k).length]));
+    // chess.com přesnost: průměr tahů (+4 neutrální „tahy“ jako vyhlazení u krátkých her), hrubky bolí víc
+    const scored = (moves.reduce((s, m) => s + GRADES[m.kind].score, 0) + 4 * 75) / (moves.length + 4);
+    const accuracy = Math.max(5, Math.min(99.9, scored - counts.blunder * 2 - counts.mistake * 0.8));
+    const elo = Math.round((400 + accuracy * 22) / 50) * 50;
+    const key = [...moves].sort((a, b) => GRADES[a.kind].score - GRADES[b.kind].score)[0] || null;
+    const bestMove = [...moves].sort((a, b) => GRADES[b.kind].score - GRADES[a.kind].score || a.t - b.t)[0] || null;
+    const lane = moves.filter(m => m.t < 14 * 60000), late = moves.filter(m => m.t >= 14 * 60000);
+    const acc = arr => (arr.length ? Math.round(arr.reduce((s, m) => s + GRADES[m.kind].score, 0) / arr.length) : null);
+    return { name: p.riotIdGameName, champion: p.championName, role: p.teamPosition, accuracy: +accuracy.toFixed(1), elo, counts, moves, key, bestMove, phase: { lane: acc(lane), late: acc(late) } };
+  };
+
+  const players = duo.map(p => {
+    const r = review(p);
+    const opp = info.participants.find(o => o.teamId !== p.teamId && o.teamPosition && o.teamPosition === p.teamPosition);
+    if (opp) { const o = review(opp); r.opp = { name: o.name, champion: o.champion, accuracy: o.accuracy, elo: o.elo, counts: o.counts }; }
+    r.summary = coachSummary(r);
+    return r;
+  });
+
+  // champ select: bany + kdo vás zničil a nikdo ho nebanoval
+  const T = duo[0].teamId;
+  const teamBans = tid => (info.teams.find(t => t.teamId === tid)?.bans || []).map(b => b.championId).filter(x => x > 0);
+  const enemies = info.participants.filter(p => p.teamId !== T);
+  const topE = [...enemies].sort((a, b) => b.kills + b.assists * 0.5 - (a.kills + a.assists * 0.5))[0];
+  const notes = [];
+  const ourBans = teamBans(T), theirBans = teamBans(T === 100 ? 200 : 100);
+  if (topE && topE.kills >= 8) notes.push(`${topE.championName} šel ${topE.kills}/${topE.deaths}/${topE.assists} a nikdo ho nezabanoval. Příště ban.`);
+  const wasted = ourBans.filter(id => !info.participants.some(p => p.championId === id)).length;
+  if (ourBans.length && wasted === ourBans.length) notes.push('Všechny vaše bany šly na championy, kteří by stejně nikoho nezajímali. Aspoň že jste banovali.');
+  return { players, catches: catches.filter(c => c.team === T), fights: bigFights.length, bans: { ours: ourBans, theirs: theirBans }, picks: info.participants.map(p => ({ team: p.teamId === T ? 'ours' : 'theirs', championId: p.championId, champion: p.championName, role: p.teamPosition })), notes };
+}
+
+function coachSummary(r) {
+  const c = r.counts, a = r.accuracy, out = [];
+  out.push(a >= 85 ? `Přesnost ${a} %. Tohle je hra, kterou si můžeš pustit znovu a nemusíš se stydět.` : a >= 70 ? `Přesnost ${a} %. Solidní hra s pár chybami, které tě stály víc, než si myslíš.` : a >= 50 ? `Přesnost ${a} %. Víc chyb než dobrých tahů. Hra se dala hrát líp.` : `Přesnost ${a} %. Upřímně: tahle hra byla série hrubek. Rozbor níž je povinná četba.`);
+  if (c.blunder) out.push(`${c.blunder}× hrubka (??). Každá z nich stála objektiv, shutdown nebo lajnu.`);
+  if (c.miss >= 2) out.push(`${c.miss}× jsi nechal soupeře utéct s pár HP. Dorážení je dovednost, trénuj ji.`);
+  if (c.brilliant || c.great) out.push(`Dobré momenty: ${c.brilliant ? `${c.brilliant}× brilantní` : ''}${c.brilliant && c.great ? ', ' : ''}${c.great ? `${c.great}× skvělý tah` : ''}.`);
+  if (r.phase.lane != null && r.phase.late != null) out.push(r.phase.lane - r.phase.late >= 15 ? 'Lajnu jsi hrál výrazně líp než zbytek hry. Po 14. minutě ses ztratil v mid game.' : r.phase.late - r.phase.lane >= 15 ? 'Lajna nic moc, ale v mid a late game ses zvedl.' : 'Lane fáze i zbytek hry na podobné úrovni.');
+  if (r.opp) out.push(r.opp.accuracy > a + 8 ? `Lane soupeř (${r.opp.champion}) hrál přesněji: ${r.opp.accuracy} %.` : a > r.opp.accuracy + 8 ? `Lane soupeře (${r.opp.champion}, ${r.opp.accuracy} %) jsi přehrál.` : `S lane soupeřem (${r.opp.champion}, ${r.opp.accuracy} %) jste byli zhruba na stejné úrovni.`);
+  return out;
+}

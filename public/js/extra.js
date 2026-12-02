@@ -1,0 +1,255 @@
+// Doplňky: hezké tooltipy, rozepsaný blame-o-metr, coach rozbor (chess.com styl), champ select a hlášky z chatu.
+import { GRADES } from './coach.js';
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const $ = id => document.getElementById(id);
+const NICK = { majmi: 'Majmi', kruci: 'Renho' };
+const nick = n => NICK[String(n || '').toLowerCase()] || n;
+const DD = 'https://ddragon.leagueoflegends.com';
+let ddv = '15.1.1', champById = {};
+
+// ---------------------------------------------------------------- tooltipy
+export const TAG_INFO = {
+  'CARRY': 'Někdo z vás měl nejvyšší Cracker score v týmu a táhl hru.',
+  'DUO DIFF': 'Random měl nejhezčí KDA, ale vy jste hru odtáhli taky.',
+  'CARRIED': 'Random v týmu hrál o třídu líp než vy oba. Pošlete mu kytku.',
+  'FAKE CARRY': 'Random vypadá podle KDA jako carry, ale ve skutečnosti intil early a rozjel se na vaší práci.',
+  'LANE KING': 'Vyhraná lajna: 3+ killy a max 1 smrt do 14:00, nebo +1,5k goldu ve 14. minutě, nebo před soupeřem 70 % hry.',
+  'LANE GAP': 'Lajna prohraná o 2–3k goldu a víc.',
+  'BOT GAP': 'Botlane prohrála 2v2 aspoň dvakrát do 15. minuty.',
+  'JG DIFF': 'Enemy jungler gankoval víc a úspěšněji než ten váš, nebo soupeř bral draky.',
+  'AFK JUNGLER': 'Náš jungler málo gankoval, nebral objektivy a neinvadoval. Farmil si vlastní kempy.',
+  'JG NA BOTU NEBYL': 'Při prohraných 2v2 na botu byl jungler daleko (třeba u draka).',
+  'STEAL': 'Soupeř ukradl objektiv přímo před naším junglerem.',
+  'SOUL ZAHOZEN': 'Měli jste 3 draky a čtvrtý (soul) jste ztratili.',
+  'GANK MAGNET': 'Enemy jungler si vás našel 3× a víc do 15. minuty.',
+  'THROW': 'Vedli jste (víc killů nebo velký náskok v goldu) a stejně jste prohráli.',
+  'DOMINO': 'Po ztraceném drakovi šlo do 2,5 minuty víc věcí z kopce (smrti, věže).',
+  'DRAČÍ BUFFET': 'Soupeř vzal 3 a víc draků.',
+  'ENEMY SOUL': 'Soupeř dostal dračí soul.',
+  'DRAČÍ SOUL': 'Dračí soul je váš.',
+  'FF15': 'Vzdáno do 16. minuty.', 'FF20': 'Vzdáno do 21. minuty.', 'SURRENDER': 'Vzdáno.',
+  'STOMP': 'Vyhráno o 15+ killů.', 'GET STOMPED': 'Prohráno o 15+ killů.',
+  'MARATON': 'Hra delší než 38 minut.', 'SPEEDRUN': 'Hra kratší než 22 minut a bez surrenderu.',
+  'NOČNÍ GOON': 'Hra začala mezi půlnocí a 5. ráno.',
+  'DUO': 'Hráli jste spolu.', 'SÓLO': 'Hrál jen jeden z vás.',
+  'LEAVER': 'Někdo z vašich randomů odešel.', 'ENEMY AFK': 'Někdo u soupeře odešel.',
+  'SMURF': 'Soupeř měl 13+ killů.', 'RANDOM INT': 'Random v týmu měl 10+ smrtí a KDA pod 1.',
+  'INT FEST': 'Jeden z vás měl 10+ smrtí.', 'DEATHLESS': 'Jeden z vás neumřel ani jednou.',
+  'PENTA': 'Pentakill!', 'QUADRA': 'Quadrakill.', 'AUTOFILL': 'Někdo z vás hrál z autofillu, vina se mu krátí.',
+  'FIRST BLOOD': 'První krev hry je vaše.', '??? PINGY': 'Někdo z vás poslal 8+ otazníkových pingů.',
+  'F TIER': 'Někdo z vás dostal známku F (Cracker score pod 32).', 'S TIER': 'Někdo z vás dostal známku S (score 85+).',
+  "KAI'SA GOONING": 'Majmi na Kai\'Se. Nic dalšího k tomu není třeba dodávat.',
+  'SKILLSHOT DIFF': 'Soupeř uhnul vašim skillshotům o 25+ víckrát, než vy jejich.',
+  'CC DIFF': 'Soupeř vás znehybnil o 15+ víckrát.', 'DODGE KINGS': 'Uhnuli jste o 25+ skillshotů víc než soupeř.',
+  'REMAKE': 'Remake. Hra se nepočítá, S+++.', 'WIN': 'Výhra.', 'LOSS': 'Prohra.'
+};
+const GRADE_TIP = 'Známka z Cracker score (0–100): S ≥ 85 · A ≥ 72 · B ≥ 58 · C ≥ 45 · D ≥ 32 · F pod 32. Počítá KDA, kill participation, podíl na damage, farmu, vizi, gold proti lajně a lane fázi.';
+
+function decorate(root = document) {
+  root.querySelectorAll('.tg:not([data-tip])').forEach(el => { const t = TAG_INFO[el.textContent.trim()]; if (t) el.dataset.tip = t; });
+  root.querySelectorAll('.grade:not([data-tip])').forEach(el => { el.dataset.tip = (el.getAttribute('title') ? el.getAttribute('title') + '. ' : '') + GRADE_TIP; el.removeAttribute('title'); });
+  root.querySelectorAll('.lpbadge:not([data-tip])').forEach(el => { el.dataset.tip = 'LP za tuhle hru. Riot je neposílá, tracker je dopočítává z rozdílu snímků ligy (≈ = rozpočítáno z víc her).'; });
+  root.querySelectorAll('.metric:not([data-tip])').forEach(el => { el.dataset.tip = 'Spočítáno z načtených ranked her (posledních 20 každého z vás).'; });
+  root.querySelectorAll('.kv>div:not([data-tip])').forEach(el => {
+    const k = el.firstChild?.textContent?.trim();
+    const m = { KDA: 'Killy / smrti / asistence', 'CS/MIN': 'Farma (minioni + monstra) za minutu', 'DMG PODÍL': 'Kolik procent damage na championy týmu udělal on', 'KILL PART.': 'Podíl na killech týmu (kill + asistence)', VISION: 'Vision score: wardy, ničení wardů, kontrola mapy', 'CTRL WARDY': 'Koupené control wardy', GOLD: 'Vydělaný gold', SCORE: 'Cracker score 0–100' }[k];
+    if (m) el.dataset.tip = m;
+  });
+}
+function initTips() {
+  const tip = document.createElement('div'); tip.className = 'tip'; document.body.append(tip);
+  let cur = null;
+  const place = e => {
+    const r = tip.getBoundingClientRect();
+    let x = e.clientX + 14, y = e.clientY + 18;
+    if (x + r.width > innerWidth - 8) x = innerWidth - r.width - 8;
+    if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 12;
+    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+  };
+  document.addEventListener('mouseover', e => {
+    const el = e.target.closest?.('[title],[data-tip]');
+    if (!el || el.closest('svg')) { cur = null; tip.classList.remove('on'); return; }
+    if (el.hasAttribute('title')) { const t = el.getAttribute('title'); if (t) el.dataset.tip = t; el.removeAttribute('title'); }
+    if (!el.dataset.tip) { tip.classList.remove('on'); return; }
+    cur = el; tip.textContent = el.dataset.tip; tip.classList.add('on'); place(e);
+  });
+  document.addEventListener('mousemove', e => { if (cur) place(e); });
+  document.addEventListener('mouseout', e => { if (cur && !cur.contains(e.relatedTarget)) { cur = null; tip.classList.remove('on'); } });
+  document.addEventListener('scroll', () => { cur = null; tip.classList.remove('on'); }, { passive: true });
+  let timer = 0;
+  new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(() => decorate(), 80); }).observe(document.body, { childList: true, subtree: true });
+  decorate();
+  const NAV = { '#hraci': 'Karty hráčů: rank, winrate, průměrné skóre', '#prasesec': 'Nejhorší hráč poslední hry a týdne ze všech 10', '#lpsec': 'Graf LP a odhad MMR', '#statsec': 'Průměry a niche statistiky vás obou', '#histsec': 'Archiv všech her, co tracker kdy viděl', '#blamesec': 'Kdo může za prohry a proč', '#feedsec': 'Rozbor každé hry, coach, příběh z timeline', '#labsec': 'Meta buildy z op.gg proti vašim', '#goonsec': 'Kdy hrajete a jak moc', '#hallsec': 'Rekordy a hanby', '#neverasec': 'Sólo hry bez parťáka' };
+  document.querySelectorAll('#nav a').forEach(a => { const t = NAV[a.getAttribute('href')]; if (t) a.dataset.tip = t; });
+}
+
+// ---------------------------------------------------------------- blame-o-metr rozepsaný
+const cleanTitle = t => String(t || '').replace(/\s*\(\d+:\d+\)/g, '').replace(/\s*\(\d+\.\s*min\)/g, '').replace(/\s*\(-\d+\)/g, '').replace(/\s*\(\+[\d.,]+k\)/g, '')
+  .replace(/^\S+ DRAK (PRO NĚ|UKRADENÝ)/, 'DRAK $1').replace(/^.+ UTEKL \d+× NA PÁR HP$/, 'SOUPEŘ UTEKL NA PÁR HP').replace(/^-\d+ DO 15\. MINUTY$/, 'UMÍRÁNÍ DO 15. MINUTY')
+  .replace(/^(\w+): \d+ GANKŮ OD NICH, \d+ OD NÁS$/, '$1: GANKY OD NICH').replace(/^(\w+): \d+ GANKŮ, 0 KILLŮ$/, '$1: GANKY BEZ KILLŮ').replace(/^DRACI \d+:\d+$/, 'DRACI PROHRÁNI').replace(/^BARON \d+:\d+$/, 'BARON PRO NĚ').replace(/^VĚŽE \d+:\d+$/, 'VĚŽE PROHRÁNY')
+  .replace(/\s*\d+×$/, '').replace(/ \d+× /, ' ').trim();
+const keyOf = o => (o.duo ? o.name : 'r:' + (o.role || 'X'));
+// stejná matematika jako computeBlame v analysis.js, jen si pamatuje, za co přesně kdo dostal vinu
+export function blameParts(g) {
+  if (g.win || g.remake) return null;
+  const items = [...g.reasons.map(r => ({ who: r.who, w: r.weight, title: r.title }))];
+  for (const n of g.story?.narrative || []) if (n.who && n.weight) items.push({ who: n.who, w: n.weight, title: n.title });
+  const raw = {}, add = (k, label, v) => { if (!(v > 0)) return; (raw[k] ||= {})[label] = (raw[k][label] || 0) + v; };
+  const allies = (g.others || []).filter(o => o.mine), teamD = allies.reduce((a, o) => a + o.d, 0) || 1, perf = {};
+  for (const o of allies) {
+    let v = Math.max(0, 62 - o.score) / 9 + Math.max(0, o.d / teamD - 0.22) * 9;
+    if (o.autofill && o.duo) v *= 0.4;
+    perf[keyOf(o)] = v;
+    add(keyOf(o), `Slabý výkon (score ${o.score}, ${Math.round(o.d / teamD * 100)} % smrtí týmu)`, v);
+  }
+  const share = Object.entries(perf).map(([k, v]) => [k, v + 0.35]), ss = share.reduce((a, [, v]) => a + v, 0) || 1;
+  for (const it of items) {
+    if (!it.w) continue;
+    const t = cleanTitle(it.title);
+    if (it.who === 'team') for (const [k, v] of share) add(k, `${t} (podíl za tým)`, it.w * v / ss);
+    else if (it.who === 'fate') add('fate', t, Math.min(it.w, 0.5));
+    else add(it.who, t, it.w);
+  }
+  const total = Object.values(raw).reduce((a, m) => a + Object.values(m).reduce((x, y) => x + y, 0), 0) || 1;
+  const out = {};
+  for (const [k, m] of Object.entries(raw)) out[k] = { pct: Object.values(m).reduce((a, b) => a + b, 0) / total * 100, items: Object.fromEntries(Object.entries(m).map(([l, v]) => [l, v / total * 100])) };
+  return out;
+}
+const CAT_INFO = k => (String(k).startsWith('r:') ? 'Random spoluhráč na této roli. Do jeho viny jde jeho výkon a chyby, které mu rozbor najde (feed, prohraná lajna, jungler bez ganků, ukradený drak…).'
+  : k === 'enemy' ? 'Věci, za které nemůže nikdo z vašeho týmu: smurf, CC diff, uhnuté skillshoty soupeře.'
+    : k === 'fate' ? 'Osud. Malá konstanta za to, že se vesmír prostě nepovedl. Má strop, aby nikoho neomlouval.'
+      : k === 'team' ? 'Celý tým (starší data).' : `${nick(k)}: jeho výkon (Cracker score, podíl na smrtích) a konkrétní chyby z rozboru.`);
+const REASON_INFO = {
+  'DRAK PRO NĚ': 'Soupeř vzal draka. Vina jde na našeho junglera podle toho, kde byl (mrtvý, daleko, u pitu).',
+  'DRAK UKRADENÝ': 'Náš jungler byl u pitu a soupeř mu draka sebral.',
+  'SOUL ZAHOZENÝ': 'Měli jste 3 draky a čtvrtého (soul) vzal soupeř.', 'SOUL UKRADENÝ': 'Čtvrtý drak (soul) ukradený přímo před naším junglerem.',
+  'BARON PRO NĚ': 'Baron šel soupeři.', 'DOMINO EFEKT': 'Po ztraceném drakovi do 2,5 minuty padaly věže nebo umírala botlane.',
+  'JUNGLER U DRAKA, BOT UMÍRAL': 'Botlane prohrávala 2v2 a jungler byl u draka místo na botu.', 'JUNGLER NA BOT NEPŘIŠEL': 'Při prohraných 2v2 na botu byl jungler daleko.',
+  'AFK JUNGLER': 'Málo pokusů o gank, žádné objektivy, žádný invade.', 'JG DIFF': 'Enemy jungler gankoval víc a úspěšněji.',
+  'FEED-O-MAT': 'Hodně smrtí (8+ nebo víc než 3,2 za 10 minut).', 'TURISTA': 'Malý podíl na damage týmu.', 'SLEPÝ JAK KRTEK': 'Nízké vision score.',
+  'AFK FARMÁŘ': 'Nízká kill participation, zatímco tým bojoval.', 'BUILD Z TIKTOKU': 'Build bez reakce na enemy tým (žádné MR/armor/antiheal, když bylo potřeba).',
+  'NETREFIL NIC': 'Trefil výrazně míň skillshotů než lane soupeř.', 'OTAZNÍKOVÝ TERORISTA': '8+ otazníkových pingů.',
+  'RANDOM INTUJE': 'Random s 10+ smrtmi a KDA pod 1.', 'LEAVER (4v5)': 'Random odešel ze hry.', 'SMURF ALERT': 'Soupeř s 13+ killy.',
+  'CC DIFF': 'Soupeř vás znehybnil výrazně víckrát.', 'SKILLSHOT DIFF': 'Soupeř uhnul vašim skillshotům mnohem víc než vy jejich.',
+  'THROW': 'Vedli jste a prohráli. Rozpočítáno na celý tým podle výkonu.', 'BOD ZLOMU': 'Dvě minuty, kdy se hra zlomila.',
+  'LAJNA VYHRANÁ, HRA NE': 'Jeden z vás vyhrál lajnu, ale zbytek týmu to nedotáhl. Jde na ostatní.',
+  'OSUD': 'Konstanta za vesmír. Má strop.', 'SOUPEŘ UTEKL NA PÁR HP': 'Lane soupeř byl pod 100 HP a přežil.',
+  'UMÍRÁNÍ DO 15. MINUTY': '3+ smrti do 15. minuty.', 'BOT 2v2 PROHRÁNO': 'Botlane prohrála 2v2 bez junglerů.'
+};
+const reasonInfo = l => REASON_INFO[l.replace(' (podíl za tým)', '')] || (l.startsWith('Slabý výkon') ? 'Cracker score pod 62 a nadprůměrný podíl na smrtích týmu.' : / GAP$/.test(l) ? 'Lajna prohraná o hodně goldu.' : /SOLO-KILLNUT/.test(l) ? 'Lane soupeř ho dal sám víckrát.' : /GANKY/.test(l) ? 'Ganky na lajnu: od nich víc než od nás, nebo naše ganky bez výsledku.' : '');
+const shortLabel = l => (l.startsWith('Slabý výkon') ? 'Slabý výkon' : l.replace(' (podíl za tým)', ''));
+function renderParts(rows, labelFn, colorFn, games) {
+  return `<div class="bdetail">${rows.map(([k, v]) => {
+    const items = Object.entries(v.items).sort((a, b) => b[1] - a[1]);
+    const chips = items.slice(0, 8).map(([l, p]) => `<span class="bchip" data-tip="${esc(l)}${reasonInfo(l) ? ': ' + esc(reasonInfo(l)) : ''}${games && v.count?.[l] > 1 ? ` · ve ${v.count[l]} prohrách` : ''} · ${p.toFixed(1)} % celkové viny">${esc(shortLabel(l))}${games && v.count?.[l] > 1 ? ` <small>×${v.count[l]}</small>` : ''} <b>${p >= 1 ? Math.round(p) : p.toFixed(1)} %</b></span>`).join('');
+    return `<div class="brow"><div class="bhead" data-tip="${esc(CAT_INFO(k))}"><i style="background:${colorFn(k)}"></i><b>${esc(labelFn(k))}</b><span class="bpct">${Math.round(v.pct)} %</span></div><div class="bbar"><div style="width:${Math.min(100, v.pct).toFixed(1)}%;background:${colorFn(k)}"></div></div><div class="bwhy">${chips || '<span class="muted small">bez konkrétních důvodů</span>'}${items.length > 8 ? `<span class="muted small">+ ${items.length - 8} dalších</span>` : ''}</div></div>`;
+  }).join('')}</div>`;
+}
+export function blameDetailHtml(games, labelFn, colorFn) {
+  const losses = games.filter(g => !g.win && !g.remake);
+  if (!losses.length) return '';
+  const agg = {};
+  for (const g of losses) {
+    const p = blameParts(g); if (!p) continue;
+    for (const [k, v] of Object.entries(p)) {
+      const a = agg[k] ||= { pct: 0, items: {}, count: {} };
+      a.pct += v.pct;
+      for (const [l, x] of Object.entries(v.items)) { const L = l.startsWith('Slabý výkon') ? 'Slabý výkon' : l; a.items[L] = (a.items[L] || 0) + x; a.count[L] = (a.count[L] || 0) + 1; }
+    }
+  }
+  const sum = Object.values(agg).reduce((s, v) => s + v.pct, 0) || 1;
+  for (const v of Object.values(agg)) { v.pct = v.pct / sum * 100; for (const l in v.items) v.items[l] = v.items[l] / sum * 100; }
+  const rows = Object.entries(agg).sort((a, b) => b[1].pct - a[1].pct);
+  return `<h4 class="h4">🔍 ROZPIS VINY ZA ${losses.length} ${losses.length === 1 ? 'PROHRU' : losses.length < 5 ? 'PROHRY' : 'PROHER'}</h4>${renderParts(rows, labelFn, colorFn, true)}
+  <p class="muted small">Najeď myší na kategorii nebo na důvod pro vysvětlení. Čísla jsou podíl na celkové vině ze všech proher. „Slabý výkon“ = Cracker score pod 62 a nadprůměrný podíl na smrtích týmu, měřeno stejně pro vás i pro randomy.</p>`;
+}
+export function gameBlameHtml(g, labelFn, colorFn) {
+  const p = blameParts(g); if (!p) return '';
+  return `<details class="bgame"><summary>🔍 Rozpis viny v téhle hře</summary>${renderParts(Object.entries(p).sort((a, b) => b[1].pct - a[1].pct), labelFn, colorFn, false)}</details>`;
+}
+
+// ---------------------------------------------------------------- coach (chess.com styl)
+const badge = k => `<span class="mv mv-${k}" data-tip="${esc(GRADES[k].label)}">${GRADES[k].sym}</span>`;
+export function coachHtml(g) {
+  const c = g.story?.coach;
+  if (g.remake) return '';
+  if (!c) return g.story ? '' : '<div class="coach muted">♟️ Coach rozbor se načítá z timeline…</div>';
+  const cards = c.players.map(r => {
+    const cnt = Object.entries(GRADES).map(([k, v]) => `<div class="cnt" data-tip="${esc(v.label)}">${badge(k)}<b>${r.counts[k]}</b>${r.opp ? `<small>${r.opp.counts[k]}</small>` : ''}</div>`).join('');
+    const moves = r.moves.filter(m => m.kind !== 'good' || r.moves.length < 25).map(m => `<div class="move ${m.kind}"><span class="t">${m.time}</span>${badge(m.kind)}<div><b>${esc(m.title)}</b><p>${esc(m.comment)}</p>${m.better ? `<p class="better">💡 Lepší tah: ${esc(m.better)}</p>` : ''}</div></div>`).join('');
+    const accCls = a => (a >= 85 ? 'a-hi' : a >= 70 ? 'a-mid' : a >= 50 ? 'a-low' : 'a-bad');
+    return `<div class="ccard">
+      <div class="chead"><b>${esc(nick(r.name))} · ${esc(r.champion)}</b>${r.opp ? `<span class="muted">vs ${esc(r.opp.champion)}</span>` : ''}</div>
+      <div class="accrow"><div class="acc ${accCls(r.accuracy)}" data-tip="Přesnost ve stylu chess.com: průměr hodnocení všech tvých tahů (killy, smrti, objektivy, promarněné šance), hrubky strhávají navíc."><small>PŘESNOST</small>${r.accuracy}</div>${r.opp ? `<div class="acc opp ${accCls(r.opp.accuracy)}" data-tip="Přesnost lane soupeře spočítaná stejně"><small>${esc(r.opp.champion)}</small>${r.opp.accuracy}</div>` : ''}<div class="elo" data-tip="Odhad „šachového Elo“ podle přesnosti. Čistě pro srandu.">♟️ hrál jako<br><b>~${r.elo} Elo</b></div>${r.phase.lane != null || r.phase.late != null ? `<div class="elo" data-tip="Přesnost zvlášť v lane fázi (do 14:00) a ve zbytku hry">🛣 lajna <b>${r.phase.lane ?? '—'}</b><br>⚔️ zbytek <b>${r.phase.late ?? '—'}</b></div>` : ''}</div>
+      <div class="cnts">${cnt}</div>
+      <div class="csum">${r.summary.map(s => `<p>🎓 ${esc(s)}</p>`).join('')}</div>
+      ${r.key && GRADES[r.key.kind].score < 60 ? `<div class="keymove">🔑 Klíčový moment: ${badge(r.key.kind)} <b>${r.key.time} ${esc(r.key.title)}</b></div>` : ''}
+      <details class="moves"><summary>Všechny tahy (${r.moves.length})</summary>${moves || '<p class="muted">Žádné důležité tahy.</p>'}</details>
+    </div>`;
+  }).join('');
+  const tour = c.catches?.length ? `<div class="keymove" data-tip="Smrt mimo tým: nikdo z vašeho týmu do 2200 jednotek, zabili tě aspoň dva, po 12. minutě a ne těsně před objektivem.">🧳 Chycení turisté v téhle hře: ${Object.entries(c.catches.reduce((m, x) => (m[nick(x.name) + ' (' + x.champion + ')'] = [...(m[nick(x.name) + ' (' + x.champion + ')'] || []), x.time], m), {})).map(([n, t]) => `<b>${esc(n)}</b> ${t.length}× (${t.join(', ')})`).join(' · ')}</div>` : '';
+  return `<div class="coach"><h4 class="h4">♟️ COACH ROZBOR <small class="muted">(jako chess.com Game Review)</small></h4>${tour}<div class="ccards">${cards}</div>${champSelectHtml(c)}</div>`;
+}
+const champIcon = id => { const ch = champById[id]; return ch ? `<img src="${DD}/cdn/${ddv}/img/champion/${ch.id}.png" alt="${esc(ch.name)}" data-tip="${esc(ch.name)}" loading="lazy">` : `<span class="ph" data-tip="Champion #${id}"></span>`; };
+function champSelectHtml(c) {
+  if (!c.bans) return '';
+  const row = ids => (ids.length ? ids.map(champIcon).join('') : '<span class="muted small">žádné bany</span>');
+  return `<div class="cselect"><h4 class="h4">🎯 CHAMP SELECT</h4>
+    <div class="banrow"><span>Vaše bany</span>${row(c.bans.ours)}</div><div class="banrow"><span>Jejich bany</span>${row(c.bans.theirs)}</div>
+    ${c.notes?.length ? c.notes.map(n => `<p>🗒 ${esc(n)}</p>`).join('') : ''}
+    <p class="muted small">Riot API neposílá chat z champ selectu ani ze hry, ani pořadí picků. Bany ano. Hlášky z chatu si můžete vložit níž.</p></div>`;
+}
+
+// ---------------------------------------------------------------- hlášky z chatu (ruční)
+let QUOTES = {};
+const LS = 'tc-quotes';
+async function loadQuotes() {
+  let local = {}; try { local = JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch {}
+  try {
+    const r = await fetch('api/quotes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bulk: local }) });
+    if (r.ok) QUOTES = await r.json(); else QUOTES = local;
+  } catch { QUOTES = local; }
+  try { localStorage.setItem(LS, JSON.stringify(QUOTES)); } catch {}
+  quoteOfDay();
+  document.querySelectorAll('.quotes[data-g]').forEach(el => { el.outerHTML = quotesHtml({ gameId: el.dataset.g }); });
+}
+function quoteOfDay() {
+  const el = $('quoteday'); if (!el) return;
+  const all = Object.values(QUOTES).flat();
+  if (!all.length) { el.innerHTML = '<span class="muted">Zatím žádné hlášky. Vložte je v Pitevně u konkrétní hry (dole v rozboru). Riot chat bohužel neposílá.</span>'; return; }
+  const q = all[Math.floor(Math.random() * all.length)];
+  el.innerHTML = `„${esc(q.text)}“<br><span class="muted">— ${esc(q.who)}</span>`;
+}
+export function quotesHtml(g) {
+  if (!g.gameId) return '';
+  const list = QUOTES[g.gameId] || [];
+  return `<div class="quotes" data-g="${esc(g.gameId)}"><h4 class="h4">💬 HLÁŠKY Z CHATU</h4>
+    ${list.length ? list.map(q => `<div class="quote"><b>${esc(q.who)}:</b> ${esc(q.text)}</div>`).join('') : '<p class="muted small">Zatím nic. Riot chat neposílá, takže ty nejlepší hlášky (z hry i z champ selectu) sem musíte vložit ručně.</p>'}
+    <form class="qform" data-g="${esc(g.gameId)}"><input name="who" placeholder="Kdo to napsal (třeba Yasuo mid)" maxlength="40"><input name="text" placeholder="Hláška" maxlength="300" required><button class="btn small" type="submit">➕ PŘIDAT</button></form></div>`;
+}
+async function addQuote(form) {
+  const gameId = form.dataset.g, who = form.who.value.trim() || 'anonym', text = form.text.value.trim();
+  if (!text) return;
+  const q = { who, text, t: Date.now() };
+  (QUOTES[gameId] ||= []).push(q);
+  try { localStorage.setItem(LS, JSON.stringify(QUOTES)); } catch {}
+  try { const r = await fetch('api/quotes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ gameId, ...q }) }); if (r.ok) QUOTES = await r.json(); } catch {}
+  const box = form.closest('.quotes'); if (box) box.outerHTML = quotesHtml({ gameId });
+  quoteOfDay();
+}
+
+export function initExtra() {
+  initTips();
+  document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });
+  const nb = $('quoteNext'); if (nb) nb.onclick = quoteOfDay;
+  loadQuotes();
+  (async () => {
+    try {
+      ddv = (await (await fetch(`${DD}/api/versions.json`)).json())[0];
+      const d = (await (await fetch(`${DD}/cdn/${ddv}/data/cs_CZ/champion.json`)).json()).data;
+      for (const c of Object.values(d)) champById[c.key] = { id: c.id, name: c.name };
+      document.querySelectorAll('.cselect .ph').forEach(el => { const id = (el.dataset.tip || '').replace(/\D/g, ''); if (champById[id]) el.outerHTML = champIcon(id); });
+    } catch {}
+  })();
+}
