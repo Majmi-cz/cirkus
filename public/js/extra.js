@@ -338,15 +338,64 @@ function evidence(g, o) {
   if (o.notes?.some(n => /AFK|leaver/i.test(n))) { ev.push('AFK / opustil hru'); en.push('went AFK / left the game'); }
   const kp = g.team?.kills ? Math.round((o.k + o.a) / g.team.kills * 100) : null;
   if (kp != null && kp < 30 && m > 18) { ev.push(`kill participation jen ${kp} %`); en.push(`only ${kp}% kill participation`); }
-  if (o.score != null && o.score < 35) { ev.push(`Cracker score ${o.score}/100`); }
   return { cz: ev, en };
 }
 function pickTarget(g) {
   const c = (g.others || []).filter(o => !o.duo && o.mine);
   return [...c].sort((a, b) => (b.d - b.k * 0.5) - (a.d - a.k * 0.5))[0] || (g.others || []).find(o => !o.duo);
 }
-function genIngame(g, o, lang, angry) {
-  const ev = evidence(g, o), list = (lang === 'en' ? ev.en : ev.cz).slice(0, 3).join(', ');
+const deathCache = {};
+const RED_T2 = [[13866, 4505], [13327, 8226], [8955, 8510], [9767, 10113], [4318, 13875], [7943, 13411], [13624, 10572], [11134, 11207], [10481, 13650]];
+const BLUE_T2 = [[10504, 1029], [6919, 1483], [5846, 6396], [5048, 4812], [981, 10441], [1512, 6699], [3651, 3696], [1169, 4287], [4281, 1253]];
+const zoneOf = (p, team, lang) => {
+  if (!p) return '';
+  const { x, y } = p, en = lang === 'en';
+  if ((team === 100 && x > 12200 && y > 12200) || (team === 200 && x < 2600 && y < 2600)) return en ? 'inside enemy base' : 'v enemy základně';
+  if (x < 2300 || y > 12500) return en ? 'top lane' : 'na topu';
+  if (x > 12500 || y < 2300) return en ? 'bot lane' : 'na botu';
+  if (Math.abs(x - y) < 1400) return en ? 'mid' : 'na midu';
+  const enemySide = team === 100 ? x + y > 15000 : x + y < 15000;
+  return enemySide ? (en ? 'enemy jungle' : 'v enemy jungli') : (en ? 'own jungle' : 've vlastní jungli');
+};
+async function deathDetails(g, o) {
+  const key = g.gameId + '|' + o.name;
+  if (deathCache[key]) return deathCache[key];
+  const [m, tl] = await Promise.all([fetch('api/riot.php?op=match&id=' + g.gameId).then(r => r.json()), fetch('api/riot.php?op=timeline&id=' + g.gameId).then(r => r.json())]);
+  const P = {}; for (const p of m.info.participants) P[p.participantId] = p;
+  const me = m.info.participants.find(p => p.riotIdGameName === o.name && p.championName === o.champion);
+  if (!me) return (deathCache[key] = []);
+  const frames = tl.info.frames || [], kills = frames.flatMap(f => f.events || []).filter(e => e.type === 'CHAMPION_KILL');
+  const posAt = (pid, t) => frames[Math.min(frames.length - 1, Math.round(t / 60000))]?.participantFrames?.[pid]?.position;
+  const towers = me.teamId === 100 ? RED_T2 : BLUE_T2;
+  const deaths = kills.filter(e => e.victimId === me.participantId).map(e => {
+    const t = e.timestamp, pos = e.position, killers = [e.killerId, ...(e.assistingParticipantIds || [])].map(i => P[i]?.championName || (e.killerId === 0 ? 'věž/minioni' : '?'));
+    const alone = pos ? !m.info.participants.some(p => p.teamId === me.teamId && p !== me && (() => { const q = posAt(p.participantId, t); return q && Math.hypot(q.x - pos.x, q.y - pos.y) < 2000; })()) : false;
+    const tower = pos && towers.some(([x, y]) => Math.hypot(pos.x - x, pos.y - y) < 950);
+    return { t, time: `${Math.floor(t / 60000)}:${String(Math.floor(t / 1000) % 60).padStart(2, '0')}`, pos, killers, solo: killers.length === 1, alone, tower, zoneCs: zoneOf(pos, me.teamId, 'cs'), zoneEn: zoneOf(pos, me.teamId, 'en') };
+  });
+  deaths.forEach((d, i) => { d.streak = deaths.filter(x => Math.abs(x.t - d.t) <= 180000).length >= 3; d.sus = (d.solo ? 1 : 0) + (d.alone ? 1 : 0) + (d.tower ? 1 : 0) + (d.streak ? 1 : 0) + (/base/.test(d.zoneEn) ? 2 : 0) + (d.t < 14 * 60000 ? 0.5 : 0); });
+  return (deathCache[key] = deaths);
+}
+const deathLine = (d, lang) => {
+  const en = lang === 'en', bits = [];
+  if (d.tower) bits.push(en ? 'under enemy tower' : 'pod enemy věží'); else if (d.zoneCs) bits.push(en ? d.zoneEn : d.zoneCs);
+  if (d.alone) bits.push(en ? 'alone' : 'sám');
+  bits.push((en ? 'by ' : 'od ') + d.killers.join('+'));
+  return `${d.time} (${bits.join(', ')})`;
+};
+function deathSummary(deaths, lang) {
+  const en = lang === 'en', early = deaths.filter(d => d.t < 14 * 60000).length, alone = deaths.filter(d => d.alone).length, tower = deaths.filter(d => d.tower).length;
+  const out = [];
+  if (early >= 3) out.push(en ? `${early} deaths before 14:00` : `${early} smrtí do 14:00`);
+  if (alone >= 2) out.push(en ? `${alone} deaths with no teammate nearby` : `${alone}× umřel úplně sám`);
+  if (tower >= 2) out.push(en ? `${tower} deaths under enemy tower` : `${tower}× umřel pod enemy věží`);
+  const st = deaths.find(d => d.streak); if (st) { const w = deaths.filter(x => Math.abs(x.t - st.t) <= 180000); out.push(en ? `${w.length} deaths within 3 minutes (${w.map(x => x.time).join(', ')})` : `${w.length} smrti během 3 minut (${w.map(x => x.time).join(', ')})`); }
+  return out;
+}
+function genIngame(g, o, lang, angry, deaths = []) {
+  const ev = evidence(g, o), top = [...deaths].sort((a, b) => b.sus - a.sus).slice(0, 4).sort((a, b) => a.t - b.t);
+  const sum = deathSummary(deaths, lang).slice(0, 2);
+  const list = [...sum, ...(top.length ? [(lang === 'en' ? 'deaths at ' : 'smrti v ') + top.map(d => deathLine(d, lang)).join('; ')] : (lang === 'en' ? ev.en : ev.cz).slice(0, 2))].join(', ');
   const who = `${o.champion} (${o.name}${o.tag ? '#' + o.tag : ''})`;
   if (lang === 'en') return angry
     ? `${who} ran it down: ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Zero effort${o.mine ? ', ruined the game for 4 people' : ''}. Please review the replay.`
@@ -355,20 +404,22 @@ function genIngame(g, o, lang, angry) {
     ? `${who} to celou hru zabil: ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Nulová snaha${o.mine ? ', hru zničil čtyřem lidem' : ''}. Prosím projděte replay.`
     : `${who} ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Vypadá to na úmyslný feed / nulovou snahu. Prosím o kontrolu.`;
 }
-function genTicket(g, o, lang, angry) {
-  const ev = evidence(g, o), list = lang === 'en' ? ev.en : ev.cz, who = `${o.name}${o.tag ? '#' + o.tag : ''}`;
+function genTicket(g, o, lang, angry, deaths = []) {
+  const ev = evidence(g, o), list = [...deathSummary(deaths, lang), ...(lang === 'en' ? ev.en : ev.cz).filter(x => !/Cracker score|smrtí za|deaths in/.test(x))], who = `${o.name}${o.tag ? '#' + o.tag : ''}`;
   const lines = [];
   if (lang === 'en') {
     lines.push(`Subject: ${angry ? 'Player intentionally ruining ranked games' : 'Report: suspected intentional feeding'} – ${who}`, '');
     lines.push(angry ? `Hi, I'm honestly fed up. In my ranked game ${o.mine ? 'a teammate' : 'a player'} played in a way that made the game unwinnable, and an in-game report alone clearly isn't enough, so I'm writing a ticket.` : `Hello, I'd like to report a player from my ranked game for intentional feeding / griefing.`, '');
     lines.push(`Player: ${who} (${o.champion}, ${ROLE_EN[o.role] || '?'})`, `Match ID: ${g.gameId}`, `Date: ${fmtDate(g.gameCreation)} (CET), duration ${mins(g)} min, server EUNE`, `Result: ${g.win ? 'win' : 'loss'}, his score ${o.k}/${o.d}/${o.a}`, '');
     if (list.length) { lines.push('What happened:'); for (const x of list) lines.push(`- ${x}`); lines.push(''); }
+    if (deaths.length) { lines.push('Deaths (game time):'); for (const d of deaths) lines.push(`- ${deathLine(d, 'en')}${d.sus >= 3 ? '  <- suspicious' : ''}`); lines.push(''); }
     lines.push(angry ? `This is not a bad game, this is someone who did not care at all. Please check the replay of this match and act on it.${o.mine ? ' Four other people lost LP because of this.' : ''}` : `Please review the match replay and take appropriate action. Thank you.`);
   } else {
     lines.push(`Předmět: ${angry ? 'Hráč úmyslně ničí ranked hry' : 'Nahlášení: podezření na úmyslný feed'} – ${who}`, '');
     lines.push(angry ? `Dobrý den, upřímně už mě to štve. V mé ranked hře hrál ${o.mine ? 'spoluhráč' : 'hráč'} tak, že se hra nedala vyhrát, a nahlášení ve hře zjevně nestačí, proto píšu ticket.` : `Dobrý den, chci nahlásit hráče z mé ranked hry za úmyslný feed / griefing.`, '');
     lines.push(`Hráč: ${who} (${o.champion}, ${ROLE_CZ2[o.role] || '?'})`, `ID zápasu: ${g.gameId}`, `Datum: ${fmtDate(g.gameCreation)}, délka ${mins(g)} min, server EUNE`, `Výsledek: ${g.win ? 'výhra' : 'prohra'}, jeho skóre ${o.k}/${o.d}/${o.a}`, '');
     if (list.length) { lines.push('Co se stalo:'); for (const x of list) lines.push(`- ${x}`); lines.push(''); }
+    if (deaths.length) { lines.push('Smrti (herní čas):'); for (const d of deaths) lines.push(`- ${deathLine(d, 'cs')}${d.sus >= 3 ? '  ← podezřelé' : ''}`); lines.push(''); }
     lines.push(angry ? `Tohle není špatná hra, tohle je člověk, kterému to bylo úplně jedno. Prosím podívejte se na replay a vyvoďte důsledky.${o.mine ? ' Čtyři další lidi kvůli tomu přišli o LP.' : ''}` : `Prosím o kontrolu replaye a odpovídající opatření. Děkuji.`);
   }
   return lines.join('\n');
@@ -407,7 +458,9 @@ function openReport2(scope = 'week', gameId) {
     const others = (g?.others || []).filter(o => !o.duo);
     if (g && (!st.target || !others.some(o => o.name === st.target))) st.target = pickTarget(g)?.name;
     const o = others.find(x => x.name === st.target);
-    const txt = st.tab === 'discord' ? genDiscord(f, st.scope, st.game) : !g || !o ? 'Vyber hru a hráče.' : st.tab === 'ingame' ? genIngame(g, o, st.lang, st.angry) : genTicket(g, o, st.lang, st.angry);
+    const dk = g && o ? g.gameId + '|' + o.name : null, deaths = dk ? deathCache[dk] : null;
+    if (st.tab !== 'discord' && g && o && !deaths) deathDetails(g, o).then(draw).catch(() => { deathCache[dk] = []; draw(); });
+    const txt = st.tab === 'discord' ? genDiscord(f, st.scope, st.game) : !g || !o ? 'Vyber hru a hráče.' : !deaths ? 'Načítám časy smrtí z timeline…' : st.tab === 'ingame' ? genIngame(g, o, st.lang, st.angry, deaths) : genTicket(g, o, st.lang, st.angry, deaths);
     const tabs = [['discord', '💬 Discord'], ['ingame', '🚨 Do reportu ve hře'], ['ticket', '🎫 Ticket na Riot']];
     const gameSel = `<select id="rgGame">${games.slice(0, 40).map(x => `<option value="${esc(x.gameId)}" ${x.gameId === st.game ? 'selected' : ''}>${x.win ? 'W' : 'L'} · ${fmtDate(x.gameCreation)} · ${esc(x.players.map(p => p.champion).join('+'))}</option>`).join('')}</select>`;
     $('modalBody').innerHTML = `<div class="rep">
