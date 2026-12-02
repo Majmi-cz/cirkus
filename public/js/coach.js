@@ -70,6 +70,17 @@ export function analyzeCoach(match, timeline, duoPuuids) {
         const objAfter = epic.find(o => (o.killerTeamId ?? P[o.killerId]?.teamId) !== team && o.timestamp > t && o.timestamp - t < 90000 && o.monsterType !== 'HORDE');
         const gave = e.shutdownBounty || e.bounty || 0;
         const seed = t + id;
+        // trade: za tvoji smrt tým ve stejném fightu zabil soupeře. Vyplatilo se to v goldu?
+        const goldOf = x => (x.bounty || 300) + (x.shutdownBounty || 0);
+        const given = goldOf(e);
+        const traded = kills.filter(x => x !== e && Math.abs(x.timestamp - t) <= 12000 && P[x.victimId]?.teamId !== team && P[x.killerId]?.teamId === team && (!pos || !x.position || Math.hypot(x.position.x - pos.x, x.position.y - pos.y) < 2500));
+        const gained = traded.reduce((a, x) => a + goldOf(x), 0);
+        if (traded.length && !objAfter) {
+          const list = traded.map(x => `${P[x.victimId]?.championName} (${goldOf(x)} g, zabil ${P[x.killerId]?.championName})`).join(', ');
+          if (gained >= given + 100) { add(t, traded.length >= 2 ? 'best' : 'good', `VÝMĚNA SE VYPLATILA (+${gained - given} g)`, `Umřel jsi (soupeř za tebe dostal ${given} g), ale tým ve stejném fightu sundal ${list}. Celkem ${gained} g pro vás. Smrt, která se vyplatila, není chyba.`); continue; }
+          if (given >= 700) { add(t, 'mistake', `VÝMĚNA SE NEVYPLATILA (dal jsi shutdown ${given} g)`, `Tým za tebe sundal ${list}, jenže ty jsi měl na hlavě ${given} g. Za tvůj shutdown dostal soupeř víc, než jste získali.`, 'S velkým bounty nejdi první do fightu. Nech ostatní, ať chytí první CC.'); continue; }
+          add(t, 'inaccuracy', `VÝMĚNA 1 ZA ${traded.length} (${gained - given >= 0 ? '+' : ''}${gained - given} g)`, `Umřel jsi, ale tým ve stejném fightu sundal ${list}. Výměna skoro na nulu, ne úplná chyba.`); continue;
+        }
         const allyNear = pos ? info.participants.some(o => o.teamId === team && o.participantId !== id && dist(fr(t)[o.participantId]?.position, pos) < 2200) : true;
         if (!allyNear && nInv >= 2 && mins >= 12 && !objAfter) { catches.push({ name: p.riotIdGameName, champion: p.championName, team, time: clock(t) }); add(t, 'mistake', `CHYCENÝ TURISTA (${nInv} na tebe, nikdo z týmu poblíž)`, 'Byl jsi na mapě sám a chytili tě ve víc lidech. Klasický catch: farmil jsi sidelane nebo jsi šel wardovat bez vize a tým stál jinde.', 'Když nevidíš na mapě aspoň 3 enemy, nechoď sám do jejich jungle. Pushni vlnu a vrať se k týmu.'); }
         else if (objAfter) add(t, 'blunder', `SMRT PŘED OBJEKTIVEM (${monName(objAfter)} v ${clock(objAfter.timestamp)})`, `Umřel jsi ${Math.round((objAfter.timestamp - t) / 1000)} s před tím, než soupeř vzal ${monName(objAfter)}. Tým hrál bez tebe a objektiv šel zadarmo.`, 'Minutu před objektivem nefacecheckuj křoví, resetuj včas a přijď k pitu s týmem a s full HP.');
