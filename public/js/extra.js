@@ -368,7 +368,7 @@ async function deathDetails(g, o) {
   const posAt = (pid, t) => frames[Math.min(frames.length - 1, Math.round(t / 60000))]?.participantFrames?.[pid]?.position;
   const towers = me.teamId === 100 ? RED_T2 : BLUE_T2;
   const deaths = kills.filter(e => e.victimId === me.participantId).map(e => {
-    const t = e.timestamp, pos = e.position, killers = [e.killerId, ...(e.assistingParticipantIds || [])].map(i => P[i]?.championName || (e.killerId === 0 ? 'věž/minioni' : '?'));
+    const t = e.timestamp, pos = e.position, killers = [e.killerId, ...(e.assistingParticipantIds || [])].map(i => CN(P[i]?.championName) || (e.killerId === 0 ? 'věž/minioni' : '?'));
     const alone = pos ? !m.info.participants.some(p => p.teamId === me.teamId && p !== me && (() => { const q = posAt(p.participantId, t); return q && Math.hypot(q.x - pos.x, q.y - pos.y) < 2000; })()) : false;
     const tower = pos && towers.some(([x, y]) => Math.hypot(pos.x - x, pos.y - y) < 950);
     return { t, time: `${Math.floor(t / 60000)}:${String(Math.floor(t / 1000) % 60).padStart(2, '0')}`, pos, killers, solo: killers.length === 1, alone, tower, zoneCs: zoneOf(pos, me.teamId, 'cs'), zoneEn: zoneOf(pos, me.teamId, 'en') };
@@ -386,17 +386,19 @@ const deathLine = (d, lang) => {
 function deathSummary(deaths, lang) {
   const en = lang === 'en', early = deaths.filter(d => d.t < 14 * 60000).length, alone = deaths.filter(d => d.alone).length, tower = deaths.filter(d => d.tower).length;
   const out = [];
-  if (early >= 3) out.push(en ? `${early} deaths before 14:00` : `${early} smrtí do 14:00`);
+  if (early >= 3) out.push(en ? `${early} deaths before 14:00` : `${early} ${early < 5 ? 'smrti' : 'smrtí'} do 14:00`);
   if (alone >= 2) out.push(en ? `${alone} deaths with no teammate nearby` : `${alone}× umřel úplně sám`);
   if (tower >= 2) out.push(en ? `${tower} deaths under enemy tower` : `${tower}× umřel pod enemy věží`);
-  const st = deaths.find(d => d.streak); if (st) { const w = deaths.filter(x => Math.abs(x.t - st.t) <= 180000); out.push(en ? `${w.length} deaths within 3 minutes (${w.map(x => x.time).join(', ')})` : `${w.length} smrti během 3 minut (${w.map(x => x.time).join(', ')})`); }
+  let best = []; for (const d of deaths) { const w = deaths.filter(x => x.t >= d.t && x.t - d.t <= 180000); if (w.length > best.length) best = w; }
+  if (best.length >= 3) out.push(en ? `${best.length} deaths within 3 minutes (${best.map(x => x.time).join(', ')})` : `${best.length} smrti během 3 minut (${best.map(x => x.time).join(', ')})`);
   return out;
 }
+const CN = c => ({ MonkeyKing: 'Wukong', Kaisa: "Kai'Sa", KogMaw: "Kog'Maw", RekSai: "Rek'Sai", Khazix: "Kha'Zix", Velkoz: "Vel'Koz", Chogath: "Cho'Gath", Belveth: "Bel'Veth", KSante: "K'Sante", DrMundo: 'Dr. Mundo', JarvanIV: 'Jarvan IV', MissFortune: 'Miss Fortune', TwistedFate: 'Twisted Fate', XinZhao: 'Xin Zhao', LeeSin: 'Lee Sin', MasterYi: 'Master Yi', AurelionSol: 'Aurelion Sol', TahmKench: 'Tahm Kench', Leblanc: 'LeBlanc', Nunu: 'Nunu & Willump' })[c] || c;
 function genIngame(g, o, lang, angry, deaths = []) {
   const ev = evidence(g, o), top = [...deaths].sort((a, b) => b.sus - a.sus).slice(0, 4).sort((a, b) => a.t - b.t);
   const sum = deathSummary(deaths, lang).slice(0, 2);
   const list = [...sum, ...(top.length ? [(lang === 'en' ? 'deaths at ' : 'smrti v ') + top.map(d => deathLine(d, lang)).join('; ')] : (lang === 'en' ? ev.en : ev.cz).slice(0, 2))].join(', ');
-  const who = `${o.champion} (${o.name}${o.tag ? '#' + o.tag : ''})`;
+  const who = `${CN(o.champion)} (${o.name}${o.tag ? '#' + o.tag : ''})`;
   if (lang === 'en') return angry
     ? `${who} ran it down: ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Zero effort${o.mine ? ', ruined the game for 4 people' : ''}. Please review the replay.`
     : `${who} ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Looked like intentional feeding / no effort. Please review.`;
@@ -405,19 +407,19 @@ function genIngame(g, o, lang, angry, deaths = []) {
     : `${who} ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Vypadá to na úmyslný feed / nulovou snahu. Prosím o kontrolu.`;
 }
 function genTicket(g, o, lang, angry, deaths = []) {
-  const ev = evidence(g, o), list = [...deathSummary(deaths, lang), ...(lang === 'en' ? ev.en : ev.cz).filter(x => !/Cracker score|smrtí za|deaths in/.test(x))], who = `${o.name}${o.tag ? '#' + o.tag : ''}`;
+  const ev = evidence(g, o), list = [...deathSummary(deaths, lang), ...(lang === 'en' ? ev.en : ev.cz).filter(x => !(deaths.length && /do 15|before 15|smrtí za|deaths in/.test(x)))], who = `${o.name}${o.tag ? '#' + o.tag : ''}`;
   const lines = [];
   if (lang === 'en') {
     lines.push(`Subject: ${angry ? 'Player intentionally ruining ranked games' : 'Report: suspected intentional feeding'} – ${who}`, '');
     lines.push(angry ? `Hi, I'm honestly fed up. In my ranked game ${o.mine ? 'a teammate' : 'a player'} played in a way that made the game unwinnable, and an in-game report alone clearly isn't enough, so I'm writing a ticket.` : `Hello, I'd like to report a player from my ranked game for intentional feeding / griefing.`, '');
-    lines.push(`Player: ${who} (${o.champion}, ${ROLE_EN[o.role] || '?'})`, `Match ID: ${g.gameId}`, `Date: ${fmtDate(g.gameCreation)} (CET), duration ${mins(g)} min, server EUNE`, `Result: ${g.win ? 'win' : 'loss'}, his score ${o.k}/${o.d}/${o.a}`, '');
+    lines.push(`Player: ${who} (${CN(o.champion)}, ${ROLE_EN[o.role] || '?'})`, `Match ID: ${g.gameId}`, `Date: ${fmtDate(g.gameCreation)} (CET), duration ${mins(g)} min, server EUNE`, `Result: ${g.win ? 'win' : 'loss'}, his score ${o.k}/${o.d}/${o.a}`, '');
     if (list.length) { lines.push('What happened:'); for (const x of list) lines.push(`- ${x}`); lines.push(''); }
     if (deaths.length) { lines.push('Deaths (game time):'); for (const d of deaths) lines.push(`- ${deathLine(d, 'en')}${d.sus >= 3 ? '  <- suspicious' : ''}`); lines.push(''); }
     lines.push(angry ? `This is not a bad game, this is someone who did not care at all. Please check the replay of this match and act on it.${o.mine ? ' Four other people lost LP because of this.' : ''}` : `Please review the match replay and take appropriate action. Thank you.`);
   } else {
     lines.push(`Předmět: ${angry ? 'Hráč úmyslně ničí ranked hry' : 'Nahlášení: podezření na úmyslný feed'} – ${who}`, '');
     lines.push(angry ? `Dobrý den, upřímně už mě to štve. V mé ranked hře hrál ${o.mine ? 'spoluhráč' : 'hráč'} tak, že se hra nedala vyhrát, a nahlášení ve hře zjevně nestačí, proto píšu ticket.` : `Dobrý den, chci nahlásit hráče z mé ranked hry za úmyslný feed / griefing.`, '');
-    lines.push(`Hráč: ${who} (${o.champion}, ${ROLE_CZ2[o.role] || '?'})`, `ID zápasu: ${g.gameId}`, `Datum: ${fmtDate(g.gameCreation)}, délka ${mins(g)} min, server EUNE`, `Výsledek: ${g.win ? 'výhra' : 'prohra'}, jeho skóre ${o.k}/${o.d}/${o.a}`, '');
+    lines.push(`Hráč: ${who} (${CN(o.champion)}, ${ROLE_CZ2[o.role] || '?'})`, `ID zápasu: ${g.gameId}`, `Datum: ${fmtDate(g.gameCreation)}, délka ${mins(g)} min, server EUNE`, `Výsledek: ${g.win ? 'výhra' : 'prohra'}, jeho skóre ${o.k}/${o.d}/${o.a}`, '');
     if (list.length) { lines.push('Co se stalo:'); for (const x of list) lines.push(`- ${x}`); lines.push(''); }
     if (deaths.length) { lines.push('Smrti (herní čas):'); for (const d of deaths) lines.push(`- ${deathLine(d, 'cs')}${d.sus >= 3 ? '  ← podezřelé' : ''}`); lines.push(''); }
     lines.push(angry ? `Tohle není špatná hra, tohle je člověk, kterému to bylo úplně jedno. Prosím podívejte se na replay a vyvoďte důsledky.${o.mine ? ' Čtyři další lidi kvůli tomu přišli o LP.' : ''}` : `Prosím o kontrolu replaye a odpovídající opatření. Děkuji.`);
