@@ -15,6 +15,7 @@ export const TAG_INFO = {
   'CARRY': 'Někdo z vás měl nejvyšší Cracker score v týmu a táhl hru.',
   'DUO DIFF': 'Random měl nejhezčí KDA, ale vy jste hru odtáhli taky.',
   'CARRIED': 'Random v týmu hrál o třídu líp než vy oba. Pošlete mu kytku.',
+  'ZBYTEK TÝMU GAP': 'Jeden z vás vyhrál lajnu a v mid game držel krok, prohrálo se to jinde. Jeho vina se krátí.',
   'RANDOM FAKE CARRY': 'Random vypadá podle KDA jako carry, ale ve skutečnosti intil early a rozjel se na vaší práci. Reálný carry je ten, koho tracker jmenuje v rozboru.',
   'LANE KING': 'Vyhraná lajna: 3+ killy a max 1 smrt do 14:00, nebo +1,5k goldu ve 14. minutě, nebo před soupeřem 70 % hry.',
   'LANE GAP': 'Lajna prohraná o 2–3k goldu a víc.',
@@ -97,7 +98,7 @@ export function blameParts(g) {
   if (g.win || g.remake) return null;
   const items = [...g.reasons.map(r => ({ who: r.who, w: r.weight, title: r.title }))];
   for (const n of g.story?.narrative || []) if (n.who && n.weight) items.push({ who: n.who, w: n.weight, title: n.title });
-  const raw = {}, add = (k, label, v) => { if (!(v > 0)) return; (raw[k] ||= {})[label] = (raw[k][label] || 0) + v; };
+  const raw = {}, add = (k, label, v) => { v *= g.pf?.[k] ?? 1; if (!(v > 0)) return; (raw[k] ||= {})[label] = (raw[k][label] || 0) + v; };
   const allies = (g.others || []).filter(o => o.mine), teamD = allies.reduce((a, o) => a + o.d, 0) || 1, perf = {};
   for (const o of allies) {
     let v = Math.max(0, 62 - o.score) / 9 + Math.max(0, o.d / teamD - 0.22) * 9;

@@ -1,0 +1,50 @@
+// Fáze hry: lane fáze (0–14), mid game (14–25), late game (25+). Pro každého z vašeho týmu
+// killy/smrti/asistence, damage na championy a gold proti lane soupeři na konci fáze.
+// Z toho faktor viny: kdo vyhrál lajnu a držel se v mid game, nemůže za prohru v late game.
+const NICK = { majmi: 'Majmi', kruci: 'Renho' };
+export const PH = [['lane', 'Lane fáze', 0, 14], ['mid', 'Mid game', 14, 25], ['late', 'Late game', 25, 999]];
+export function gamePhases(match, timeline, duoPuuids, story) {
+  if (!story) return;
+  const info = match.info, frames = timeline.info.frames || [];
+  const duo = info.participants.filter(p => duoPuuids.includes(p.puuid));
+  if (!duo.length) return;
+  const T = duo[0].teamId, kills = frames.flatMap(f => f.events || []).filter(e => e.type === 'CHAMPION_KILL');
+  const last = frames.length - 1, fi = m => Math.min(last, m);
+  const pf = (i, pid) => frames[i]?.participantFrames?.[pid];
+  const dmg = (pid, a, b) => { const x = pf(fi(b), pid)?.damageStats?.totalDamageDoneToChampions, y = pf(fi(a), pid)?.damageStats?.totalDamageDoneToChampions ?? 0; return x == null ? null : Math.max(0, x - y); };
+  const ours = info.participants.filter(p => p.teamId === T);
+  const players = ours.map(p => {
+    const opp = info.participants.find(o => o.teamId !== T && o.teamPosition && o.teamPosition === p.teamPosition);
+    const row = { key: duoPuuids.includes(p.puuid) ? p.riotIdGameName : 'r:' + (p.teamPosition || 'X'), name: duoPuuids.includes(p.puuid) ? NICK[String(p.riotIdGameName).toLowerCase()] || p.riotIdGameName : p.riotIdGameName, champion: p.championName, role: p.teamPosition, duo: duoPuuids.includes(p.puuid) };
+    for (const [k, , a, b] of PH) {
+      if (a * 60000 > info.gameDuration * 1000) { row[k] = null; continue; }
+      const w = kills.filter(e => e.timestamp >= a * 60000 && e.timestamp < b * 60000);
+      const end = fi(b);
+      row[k] = {
+        k: w.filter(e => e.killerId === p.participantId).length, d: w.filter(e => e.victimId === p.participantId).length,
+        a: w.filter(e => (e.assistingParticipantIds || []).includes(p.participantId)).length,
+        dmg: dmg(p.participantId, a, b),
+        gold: opp && pf(end, p.participantId) && pf(end, opp.participantId) ? pf(end, p.participantId).totalGold - pf(end, opp.participantId).totalGold : null,
+        oppK: opp ? w.filter(e => e.killerId === opp.participantId).length : null
+      };
+    }
+    return row;
+  });
+  for (const [k] of PH) { const tot = players.reduce((s, r) => s + (r[k]?.dmg || 0), 0); for (const r of players) if (r[k]) r[k].share = tot ? Math.round((r[k].dmg || 0) / tot * 100) : null; }
+  const teamGold = k => { const i = fi(PH.find(p => p[0] === k)[3]); let s = 0; for (const [pid, f] of Object.entries(frames[i]?.participantFrames || {})) { const p = info.participants.find(x => String(x.participantId) === pid); if (p) s += (p.teamId === T ? 1 : -1) * f.totalGold; } return s; };
+  const win = duo[0].win;
+  const factor = {};
+  for (const r of players) {
+    const L = r.lane, M = r.mid, teamK = players.reduce((s, x) => s + (x.lane?.k || 0), 0);
+    const wonLane = L && ((L.gold ?? 0) >= 500 || (L.k >= 3 && L.k >= 2 * L.d) || (teamK >= 3 && L.k * 2 >= teamK));
+    const midOk = !M || (M.gold ?? 0) >= -300 || (M.share ?? 0) >= 25;
+    r.verdict = wonLane && midOk ? 'carry' : wonLane ? 'lane' : L && (L.gold ?? 0) <= -1500 ? 'lost' : 'ok';
+    if (!win) factor[r.key] = r.verdict === 'carry' ? 0.4 : r.verdict === 'lane' ? 0.7 : 1;
+  }
+  story.phases = { players, team: Object.fromEntries(PH.filter(([, , a]) => a * 60000 <= info.gameDuration * 1000).map(([k]) => [k, teamGold(k)])), factor };
+  if (!win) for (const r of players.filter(x => x.verdict === 'carry')) {
+    const others = players.filter(x => x !== r), oD = others.reduce((s, x) => s + (x.lane?.d || 0) + (x.mid?.d || 0), 0);
+    story.narrative.push({ t: 25 * 60000 + 5, time: '25:00', icon: '🧱', title: `ZBYTEK TÝMU GAP (${r.name.toUpperCase()} TO NESL)`, text: `${r.name} (${r.champion}) vyhrál lajnu (do 14:00 ${r.lane.k}/${r.lane.d}/${r.lane.a}${r.lane.gold != null ? `, ${r.lane.gold >= 0 ? '+' : ''}${r.lane.gold} goldu na soupeře` : ''}) a v mid game ${r.mid ? `${r.mid.k}/${r.mid.d}/${r.mid.a}, ${r.mid.share ?? '?'} % damage týmu` : 'už hra skončila'}. Zbytek týmu měl do 25. minuty dohromady ${oD} smrtí. Tohle není ${r.role === 'BOTTOM' ? 'ADC' : (r.role || '').toLowerCase()} gap, tohle je zbytek týmu gap. Jeho vina se krátí na 40 %.`, who: null, weight: 0, tone: 'good' });
+  }
+  story.narrative.sort((a, b) => a.t - b.t);
+}
