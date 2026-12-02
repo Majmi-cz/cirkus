@@ -324,7 +324,115 @@ async function pollLive() {
   } catch (e) { console.warn('live', e); }
 }
 
+// ---------------------------------------------------------------- REPORTY: Discord souhrn, krátký in-game report, ticket na Riot
+const ROLE_EN = { TOP: 'top', JUNGLE: 'jungle', MIDDLE: 'mid', BOTTOM: 'ADC', UTILITY: 'support' };
+const ROLE_CZ2 = { TOP: 'top', JUNGLE: 'jungler', MIDDLE: 'mid', BOTTOM: 'ADC', UTILITY: 'support' };
+const fmtDate = t => new Date(t).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const mins = g => Math.round(g.gameDuration / 60);
+function evidence(g, o) {
+  const m = mins(g), ev = [], en = [];
+  const dpm = (o.d / Math.max(1, m) * 10).toFixed(1);
+  if (o.d >= 8) { ev.push(`${o.d} smrtí za ${m} minut (${dpm} za 10 min)`); en.push(`${o.d} deaths in ${m} min (${dpm} per 10 min)`); }
+  const sp = (g.story?.players || []).find(p => p.name === o.name && p.champion === o.champion);
+  for (const n of sp?.notes || []) { const k = n.match(/^-(\d+) do 15/); if (k) { ev.push(`${k[1]} smrtí už do 15. minuty`); en.push(`${k[1]} deaths before 15:00`); } const s = n.match(/^(\d+)× solo-killnut/); if (s) { ev.push(`${s[1]}× zabitý sólo lane soupeřem`); en.push(`solo killed ${s[1]} times by lane opponent`); } }
+  if (o.notes?.some(n => /AFK|leaver/i.test(n))) { ev.push('AFK / opustil hru'); en.push('went AFK / left the game'); }
+  const kp = g.team?.kills ? Math.round((o.k + o.a) / g.team.kills * 100) : null;
+  if (kp != null && kp < 30 && m > 18) { ev.push(`kill participation jen ${kp} %`); en.push(`only ${kp}% kill participation`); }
+  if (o.score != null && o.score < 35) { ev.push(`Cracker score ${o.score}/100`); }
+  return { cz: ev, en };
+}
+function pickTarget(g) {
+  const c = (g.others || []).filter(o => !o.duo && o.mine);
+  return [...c].sort((a, b) => (b.d - b.k * 0.5) - (a.d - a.k * 0.5))[0] || (g.others || []).find(o => !o.duo);
+}
+function genIngame(g, o, lang, angry) {
+  const ev = evidence(g, o), list = (lang === 'en' ? ev.en : ev.cz).slice(0, 3).join(', ');
+  const who = `${o.champion} (${o.name}${o.tag ? '#' + o.tag : ''})`;
+  if (lang === 'en') return angry
+    ? `${who} ran it down: ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Zero effort${o.mine ? ', ruined the game for 4 people' : ''}. Please review the replay.`
+    : `${who} ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Looked like intentional feeding / no effort. Please review.`;
+  return angry
+    ? `${who} to celou hru zabil: ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Nulová snaha${o.mine ? ', hru zničil čtyřem lidem' : ''}. Prosím projděte replay.`
+    : `${who} ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Vypadá to na úmyslný feed / nulovou snahu. Prosím o kontrolu.`;
+}
+function genTicket(g, o, lang, angry) {
+  const ev = evidence(g, o), list = lang === 'en' ? ev.en : ev.cz, who = `${o.name}${o.tag ? '#' + o.tag : ''}`;
+  const lines = [];
+  if (lang === 'en') {
+    lines.push(`Subject: ${angry ? 'Player intentionally ruining ranked games' : 'Report: suspected intentional feeding'} – ${who}`, '');
+    lines.push(angry ? `Hi, I'm honestly fed up. In my ranked game ${o.mine ? 'a teammate' : 'a player'} played in a way that made the game unwinnable, and an in-game report alone clearly isn't enough, so I'm writing a ticket.` : `Hello, I'd like to report a player from my ranked game for intentional feeding / griefing.`, '');
+    lines.push(`Player: ${who} (${o.champion}, ${ROLE_EN[o.role] || '?'})`, `Match ID: ${g.gameId}`, `Date: ${fmtDate(g.gameCreation)} (CET), duration ${mins(g)} min, server EUNE`, `Result: ${g.win ? 'win' : 'loss'}, his score ${o.k}/${o.d}/${o.a}`, '');
+    if (list.length) { lines.push('What happened:'); for (const x of list) lines.push(`- ${x}`); lines.push(''); }
+    lines.push(angry ? `This is not a bad game, this is someone who did not care at all. Please check the replay of this match and act on it.${o.mine ? ' Four other people lost LP because of this.' : ''}` : `Please review the match replay and take appropriate action. Thank you.`);
+  } else {
+    lines.push(`Předmět: ${angry ? 'Hráč úmyslně ničí ranked hry' : 'Nahlášení: podezření na úmyslný feed'} – ${who}`, '');
+    lines.push(angry ? `Dobrý den, upřímně už mě to štve. V mé ranked hře hrál ${o.mine ? 'spoluhráč' : 'hráč'} tak, že se hra nedala vyhrát, a nahlášení ve hře zjevně nestačí, proto píšu ticket.` : `Dobrý den, chci nahlásit hráče z mé ranked hry za úmyslný feed / griefing.`, '');
+    lines.push(`Hráč: ${who} (${o.champion}, ${ROLE_CZ2[o.role] || '?'})`, `ID zápasu: ${g.gameId}`, `Datum: ${fmtDate(g.gameCreation)}, délka ${mins(g)} min, server EUNE`, `Výsledek: ${g.win ? 'výhra' : 'prohra'}, jeho skóre ${o.k}/${o.d}/${o.a}`, '');
+    if (list.length) { lines.push('Co se stalo:'); for (const x of list) lines.push(`- ${x}`); lines.push(''); }
+    lines.push(angry ? `Tohle není špatná hra, tohle je člověk, kterému to bylo úplně jedno. Prosím podívejte se na replay a vyvoďte důsledky.${o.mine ? ' Čtyři další lidi kvůli tomu přišli o LP.' : ''}` : `Prosím o kontrolu replaye a odpovídající opatření. Děkuji.`);
+  }
+  return lines.join('\n');
+}
+function genDiscord(f, scope, gameId) {
+  const now = Date.now();
+  let gs = f.games.filter(g => !g.remake);
+  if (scope === 'game') gs = gs.filter(g => g.gameId === gameId); else if (scope === 'last') gs = gs.slice(0, 1);
+  else if (scope === 'today') gs = gs.filter(g => new Date(g.gameCreation).toDateString() === new Date().toDateString());
+  else if (scope === 'week') gs = gs.filter(g => g.gameCreation > now - 7 * 864e5);
+  if (!gs.length) return 'Žádné hry v tomhle období.';
+  const w = gs.filter(g => g.win).length, out = [`🎪 **TrackerCracker** · ${gs.length} her · ${w}W ${gs.length - w}L (${Math.round(w / gs.length * 100)} %)`];
+  for (const p of f.players) {
+    const mine = gs.map(g => ({ g, me: g.players.find(x => x.name.toLowerCase() === p.gameName.toLowerCase()) })).filter(x => x.me);
+    if (!mine.length) continue;
+    const k = mine.reduce((s, x) => s + x.me.kills, 0), d = mine.reduce((s, x) => s + x.me.deaths, 0), a = mine.reduce((s, x) => s + x.me.assists, 0);
+    const lp = mine.map(x => f.lpMap?.[x.g.gameId]).filter(v => v !== undefined).reduce((s, v) => s + v, 0);
+    out.push(`**${nick(p.gameName)}** ${mine.filter(x => x.g.win).length}W/${mine.filter(x => !x.g.win).length}L · ${k}/${d}/${a} · Ø score ${Math.round(mine.reduce((s, x) => s + x.me.score, 0) / mine.length)}${lp ? ` · ${lp > 0 ? '+' : ''}${lp} LP` : ''}`);
+  }
+  const bl = {}; for (const g of gs.filter(g => !g.win)) for (const [k, v] of Object.entries(g.blame || {})) bl[k] = (bl[k] || 0) + v;
+  const tot = Object.values(bl).reduce((s, v) => s + v, 0);
+  const lbl = k => (k.startsWith('r:') ? 'random ' + (ROLE_CZ2[k.slice(2)] || '?') : k === 'team' ? 'tým' : k === 'enemy' ? 'soupeři' : k === 'fate' ? 'osud' : nick(k));
+  if (tot) out.push(`⚖️ Vina: ${Object.entries(bl).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${lbl(k)} ${Math.round(v / tot * 100)} %`).join(' · ')}`);
+  const pig = gs.map(g => g.worst).filter(Boolean).sort((a, b) => (a.adj ?? a.score) - (b.adj ?? b.score))[0];
+  if (pig) out.push(`🐷 Prase: ${pig.nick || pig.name} (${pig.champion}) ${pig.k}/${pig.d}/${pig.a}`);
+  if (scope === 'game' && gs[0].verdict) out.push(`🔎 ${gs[0].verdict.title}`);
+  return out.join('\n');
+}
+function openReport2(scope = 'week', gameId) {
+  const f = window.tcData?.(); if (!f) return;
+  const games = f.games.filter(g => !g.remake);
+  let st = { tab: 'discord', scope: gameId ? 'game' : scope, game: gameId || games.find(g => !g.win)?.gameId || games[0]?.gameId, target: null, lang: 'cs', angry: false };
+  const M = $('modal'); $('modalTitle').textContent = '📋 REPORTY'; M.classList.add('open');
+  const draw = () => {
+    const g = f.games.find(x => x.gameId === st.game);
+    const others = (g?.others || []).filter(o => !o.duo);
+    if (g && (!st.target || !others.some(o => o.name === st.target))) st.target = pickTarget(g)?.name;
+    const o = others.find(x => x.name === st.target);
+    const txt = st.tab === 'discord' ? genDiscord(f, st.scope, st.game) : !g || !o ? 'Vyber hru a hráče.' : st.tab === 'ingame' ? genIngame(g, o, st.lang, st.angry) : genTicket(g, o, st.lang, st.angry);
+    const tabs = [['discord', '💬 Discord'], ['ingame', '🚨 Do reportu ve hře'], ['ticket', '🎫 Ticket na Riot']];
+    const gameSel = `<select id="rgGame">${games.slice(0, 40).map(x => `<option value="${esc(x.gameId)}" ${x.gameId === st.game ? 'selected' : ''}>${x.win ? 'W' : 'L'} · ${fmtDate(x.gameCreation)} · ${esc(x.players.map(p => p.champion).join('+'))}</option>`).join('')}</select>`;
+    $('modalBody').innerHTML = `<div class="rep">
+      <div class="filters" style="margin:0 0 8px">${tabs.map(([k, n]) => `<button class="btn small" aria-pressed="${st.tab === k}" data-rt="${k}">${n}</button>`).join('')}</div>
+      <div class="repform">
+        ${st.tab === 'discord' ? `<label>Období <select id="rgScope">${[['game', 'Vybraná hra'], ['last', 'Poslední hra'], ['today', 'Dnešek'], ['week', '7 dní'], ['all', 'Všechno']].map(([k, n]) => `<option value="${k}" ${st.scope === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
+        ${st.tab !== 'discord' || st.scope === 'game' ? `<label>Hra ${gameSel}</label>` : ''}
+        ${st.tab !== 'discord' ? `<label>Hráč <select id="rgTarget">${others.map(x => `<option value="${esc(x.name)}" ${x.name === st.target ? 'selected' : ''}>${x.mine ? '🟢' : '🔴'} ${esc(x.champion)} · ${esc(x.name)} · ${x.k}/${x.d}/${x.a}</option>`).join('')}</select></label>
+        <label>Jazyk <select id="rgLang"><option value="cs" ${st.lang === 'cs' ? 'selected' : ''}>Čeština</option><option value="en" ${st.lang === 'en' ? 'selected' : ''}>English</option></select></label>
+        <label>Tón <select id="rgTone"><option value="0" ${!st.angry ? 'selected' : ''}>Věcný</option><option value="1" ${st.angry ? 'selected' : ''}>Naštvaný 😤</option></select></label>` : ''}
+      </div>
+      <textarea id="repText" readonly style="height:${st.tab === 'ticket' ? 230 : 120}px">${esc(txt)}</textarea>
+      <div class="gactions"><button class="btn" id="repCopy">📋 KOPÍROVAT</button>${st.tab === 'ticket' ? '<a class="btn pink" target="_blank" rel="noopener" href="https://support-leagueoflegends.riotgames.com/hc/cs/requests/new">🎫 OTEVŘÍT RIOT SUPPORT</a>' : ''}<span class="muted small">${txt.length} znaků${st.tab === 'ingame' && txt.length > 250 ? ' · v reportu ve hře je místa málo, zkrať to' : ''}</span></div>
+      ${st.tab !== 'discord' ? '<p class="muted small">Text je jen ze statistik hry. Chat ani úmysl tracker nevidí, tak nic nepřidávej, co se nestalo. Report s urážkami nebo vymyšlenými věcmi umí zabanovat i tebe.</p>' : ''}
+    </div>`;
+    $('modalBody').querySelectorAll('[data-rt]').forEach(b => (b.onclick = () => { st.tab = b.dataset.rt; draw(); }));
+    const on = (id, fn) => { const el = $(id); if (el) el.onchange = () => { fn(el.value); draw(); }; };
+    on('rgScope', v => (st.scope = v)); on('rgGame', v => { st.game = v; st.target = null; }); on('rgTarget', v => (st.target = v)); on('rgLang', v => (st.lang = v)); on('rgTone', v => (st.angry = v === '1'));
+    $('repCopy').onclick = async () => { try { await navigator.clipboard.writeText($('repText').value); $('repCopy').textContent = '✅ ZKOPÍROVÁNO'; } catch { $('repText').select(); document.execCommand('copy'); } };
+  };
+  draw();
+}
+
 export function initExtra() {
+  window.openReport = openReport2;
   initTips();
   if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
   document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });
