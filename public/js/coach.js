@@ -72,12 +72,15 @@ export function analyzeCoach(match, timeline, duoPuuids) {
         const seed = t + id;
         // trade: za tvoji smrt tým ve stejném fightu zabil soupeře. Vyplatilo se to v goldu?
         const goldOf = x => (x.bounty || 300) + (x.shutdownBounty || 0);
-        const given = goldOf(e);
+        // důležitost hráče: pořadí v goldu jeho týmu v té minutě (nejbohatší carry ×1,6, druhý ×1,3)
+        const imp = pid => { const pf = fr(t), me = P[pid]; if (!me) return 1; const r = info.participants.filter(o => o.teamId === me.teamId).map(o => [o.participantId, pf[o.participantId]?.totalGold ?? 0]).sort((a, b) => b[1] - a[1]).findIndex(x => x[0] === pid); return r === 0 ? 1.6 : r === 1 ? 1.3 : 1; };
+        const given = Math.round(goldOf(e) * imp(id));
         const traded = kills.filter(x => x !== e && Math.abs(x.timestamp - t) <= 12000 && P[x.victimId]?.teamId !== team && P[x.killerId]?.teamId === team && (!pos || !x.position || Math.hypot(x.position.x - pos.x, x.position.y - pos.y) < 2500));
-        const gained = traded.reduce((a, x) => a + goldOf(x), 0);
+        const gained = Math.round(traded.reduce((a, x) => a + goldOf(x) * imp(x.victimId), 0));
+        const carryKill = traded.find(x => imp(x.victimId) === 1.6);
         if (traded.length && !objAfter) {
-          const list = traded.map(x => `${P[x.victimId]?.championName} (${goldOf(x)} g, zabil ${P[x.killerId]?.championName})`).join(', ');
-          if (gained >= given) { add(t, traded.length >= 2 ? 'best' : 'good', `VÝMĚNA SE VYPLATILA (+${gained - given} g)`, `Umřel jsi (soupeř za tebe dostal ${given} g), ale tým ve stejném fightu sundal ${list}. Celkem ${gained} g pro vás. Smrt, která se vyplatila, není chyba.`); continue; }
+          const list = traded.map(x => `${P[x.victimId]?.championName}${imp(x.victimId) === 1.6 ? ' – jejich nejbohatší carry' : ''} (${goldOf(x)} g, zabil ${P[x.killerId]?.championName})`).join(', ');
+          if (gained >= given) { add(t, traded.length >= 2 || carryKill ? 'best' : 'good', carryKill && traded.length === 1 ? `VÝMĚNA ZA JEJICH CARRY (${P[carryKill.victimId]?.championName})` : `VÝMĚNA SE VYPLATILA (+${gained - given})`, `Umřel jsi, ale tým ve stejném fightu sundal ${list}. ${carryKill ? 'Jejich hlavní carry na šedé obrazovce má větší cenu než pár goldů rozdílu. ' : ''}Hodnota výměny (gold × důležitost hráče): vy ${gained}, oni ${given}. Smrt, která se vyplatila, není chyba.`); continue; }
           if (given >= 700) { add(t, 'mistake', `VÝMĚNA SE NEVYPLATILA (dal jsi shutdown ${given} g)`, `Tým za tebe sundal ${list}, jenže ty jsi měl na hlavě ${given} g. Za tvůj shutdown dostal soupeř víc, než jste získali.`, 'S velkým bounty nejdi první do fightu. Nech ostatní, ať chytí první CC.'); continue; }
           add(t, 'inaccuracy', `VÝMĚNA 1 ZA ${traded.length} (${gained - given >= 0 ? '+' : ''}${gained - given} g)`, `Umřel jsi, ale tým ve stejném fightu sundal ${list}. Výměna skoro na nulu, ne úplná chyba.`); continue;
         }
