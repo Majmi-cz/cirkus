@@ -55,9 +55,18 @@ async function ourStats(T) {
       const p = info.participants.find(x => x.puuid === d.puuid); if (!p) continue;
       const opp = info.participants.find(x => x.teamId !== p.teamId && x.teamPosition && x.teamPosition === p.teamPosition);
       const items = [p.item0, p.item1, p.item2, p.item3, p.item4, p.item5].filter(Boolean);
-      rows.push({ who: d.name, champ: p.championName, opp: opp?.championName || null, role: p.teamPosition, win: p.win, k: p.kills, d: p.deaths, a: p.assists, items, t: info.gameCreation });
+      rows.push({ id: m.metadata?.matchId, who: d.name, champ: p.championName, opp: opp?.championName || null, role: p.teamPosition, win: p.win, k: p.kills, d: p.deaths, a: p.assists, items, t: info.gameCreation });
     }
   }
+  // + archiv her z webu (pamatuje si i hry, které už Riot v posledních zápasech neposílá)
+  const seen = new Set(rows.map(r => r.id));
+  try {
+    const arch = JSON.parse(await fs.readFile(path.join(T.CACHE, 'archive.json'), 'utf8'));
+    for (const g of arch) {
+      if (seen.has(g.gameId) || g.remake || (g.queueId && ![420, 440].includes(g.queueId))) continue;
+      for (const p of g.players || []) { const who = T.PLAYERS.map(x => x[0]).find(n => n.toLowerCase() === String(p.name).toLowerCase()); if (who) rows.push({ id: g.gameId, who, champ: p.champion, opp: p.opp || null, role: p.role, win: g.win, k: p.kills, d: p.deaths, a: p.assists, items: p.items || [], t: g.gameCreation }); }
+    }
+  } catch {}
   statCache = { t: Date.now(), v: { rows, duo } };
   return statCache.v;
 }

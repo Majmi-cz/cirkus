@@ -201,27 +201,25 @@ const rankIdx = r => { if (!r?.tier) return null; const t = TIERS.indexOf(r.tier
 const clampI = i => Math.max(0, Math.min(30, Math.floor(i)));
 const rankName = i => { i = clampI(i); return i >= 28 ? ['Master', 'Grandmaster', 'Challenger'][i - 28] : TIERS[Math.floor(i / 4)][0] + TIERS[Math.floor(i / 4)].slice(1).toLowerCase() + ' ' + DIV[i % 4]; };
 const rankShort = i => { i = clampI(i); return i >= 28 ? ['M', 'GM', 'CH'][i - 28] : 'IBSGPED'[Math.floor(i / 4)] + (4 - (i % 4)); };
-let tcMeanCache = { n: -1, v: 50 };
-function tcMean() {
-  // průměrné TC všech hráčů ve vašich hrách = „průměrný hráč vašeho lobby“
-  const gs = window.tcData?.()?.games || [];
-  if (tcMeanCache.n === gs.length) return tcMeanCache.v;
-  const xs = gs.filter(g => !g.remake).flatMap(g => [...(g.players || []), ...(g.others || [])].map(p => p.score)).filter(x => typeof x === 'number');
-  tcMeanCache = { n: gs.length, v: xs.length > 20 ? xs.reduce((a, b) => a + b, 0) / xs.length : 50 };
-  return tcMeanCache.v;
+// lobby = hry, které hrál ten hráč (jeho rank). Průměr a rozptyl TC všech 10 hráčů v nich.
+let tcLobbyCache = {};
+function tcLobby(anchor) {
+  const gs = (window.tcData?.()?.games || []).filter(g => !g.remake && (!anchor || g.players?.some(p => p.name === anchor)));
+  const key = (anchor || '*') + ':' + gs.length;
+  if (tcLobbyCache[key]) return tcLobbyCache[key];
+  const xs = gs.flatMap(g => [...(g.players || []), ...(g.others || [])].map(p => p.score)).filter(x => typeof x === 'number');
+  const m = xs.length > 20 ? xs.reduce((a, b) => a + b, 0) / xs.length : 50;
+  const sd = xs.length > 20 ? Math.max(8, Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length)) : 15;
+  return (tcLobbyCache[key] = { m, sd });
 }
-function tcSpread() {
-  const gs = window.tcData?.()?.games || [], m = tcMean();
-  const xs = gs.filter(g => !g.remake).flatMap(g => [...(g.players || []), ...(g.others || [])].map(p => p.score)).filter(x => typeof x === 'number');
-  return xs.length > 20 ? Math.max(8, Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length)) : 15;
-}
+const tcMean = a => tcLobby(a).m;
 export function tcRating(g, name, anchorName) {
   if (!g || g.remake) return null;
   const c = g.story?.coach?.players?.find(x => x.name === name) || g.story?.coach?.players?.find(x => x.opp?.name === name)?.opp;
   const pl = g.players?.find(p => p.name === name), oth = g.others?.find(o => o.name === name);
   const tc = pl?.score ?? oth?.score, acc = c?.accuracy;
   if (tc == null && acc == null) return null;
-  const m = tcMean(), sd = tcSpread();
+  const { m, sd } = tcLobby(anchorName || (g.players?.some(p => p.name === name) ? name : g.players?.[0]?.name));
   // TC je hlavní (60 %), přesnost tahů doplňuje (40 %); obojí se převede na odchylku od průměru lobby
   const zTc = tc == null ? null : (tc - m) / sd, zAcc = acc == null ? null : (acc - 68) / 14;
   const z = zTc == null ? zAcc : zAcc == null ? zTc : 0.6 * zTc + 0.4 * zAcc;
@@ -231,11 +229,11 @@ export function tcRating(g, name, anchorName) {
   // 1 směrodatná odchylka = 3 divize; průměrný výkon = rank lobby
   const idx = Math.max(0, Math.min(30.9, base + z * 3));
   const elo = Math.max(100, Math.min(3200, Math.round((1500 + z * 350) / 25) * 25));
-  return { z: +z.toFixed(2), tc, acc, elo, idx, rank: rankName(idx), short: rankShort(idx), delta: clampI(idx) - clampI(base), base: rankName(base), own: !!own };
+  return { z: +z.toFixed(2), tc, acc, elo, idx, rank: rankName(idx), short: rankShort(idx), delta: clampI(idx) - clampI(base), base: rankName(base), own: !!own, lobbyTc: Math.round(m) };
 }
 window.tcRating = tcRating;
 const deltaTxt = R => (R.delta > 0 ? `+${R.delta} div. nad ${R.own ? 'tvým' : 'lobby'} ${R.base}` : R.delta < 0 ? `${R.delta} div. pod ${R.own ? 'tvým' : 'lobby'} ${R.base}` : `přesně na ${R.own ? 'tvém' : 'lobby'} ranku ${R.base}`);
-const ratingTip = R => `Odhad z Cracker score (TC ${R.tc ?? '—'}, váha 60 %) a coach přesnosti (${R.acc ?? '—'} %, váha 40 %). Obojí se porovná s průměrným hráčem ve vašich hrách (TC ${Math.round(tcMean())}). Průměrný výkon = rank lobby, každá směrodatná odchylka = 3 divize. Šachové Elo: průměr 1500, odchylka 350.`;
+const ratingTip = R => `Odhad z Cracker score (TC ${R.tc ?? '—'}, váha 60 %) a coach přesnosti (${R.acc ?? '—'} %, váha 40 %). Porovnává se s průměrným hráčem ve hrách na tvém ranku (TC ${R.lobbyTc ?? Math.round(tcMean())}). Šachové Elo je relativní k ranku, ne absolutní: 1500 = průměrný hráč tvého ranku (${R.base}), 2000 = výrazně lepší než tvůj rank, 1000 = výrazně horší. 2000 Elo v Ironu je tedy jiný výkon než 2000 Elo v Diamondu. Rank: průměrný výkon = rank lobby, každá směrodatná odchylka = 3 divize.`;
 
 // ---------------------------------------------------------------- eval: gold diff jako šachové hodnocení (1000 g = 1 pěšec)
 const evAt = (gold, t) => { if (!gold?.length) return null; const i = Math.min(gold.length - 1, Math.floor(t / 60000)); return gold[i]?.diff ?? null; };
@@ -261,7 +259,7 @@ function evalGraph(g, c) {
     <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="#888" stroke-dasharray="4 4"/>${ticks}<polyline points="${pts}" fill="none" stroke="#81b64c" stroke-width="2"/>${marks}</svg>
     <div class="evalfoot"><span>konec: <b>${evTxt(gold[n].diff)}</b></span><span>max výhoda <b>${evTxt(Math.max(...gold.map(x => x.diff)))}</b></span><span>max ztráta <b>${evTxt(Math.min(...gold.map(x => x.diff)))}</b></span></div></div>`;
 }
-const ratingCard = (R, who) => (R ? `<div class="rating" data-tip="${esc(ratingTip(R))}"><small>${esc(who)} HRÁL JAKO</small><b>${esc(R.rank)}</b><span>♟ ~${R.elo} Elo · ${esc(deltaTxt(R))}</span></div>` : '');
+const ratingCard = (R, who) => (R ? `<div class="rating" data-tip="${esc(ratingTip(R))}"><small>${esc(who)} HRÁL JAKO</small><b>${esc(R.rank)}</b><span>♟ ~${R.elo} Elo <small class="eloctx">na ${esc(R.base)}</small> · ${esc(deltaTxt(R))}</span></div>` : '');
 
 // ---------------------------------------------------------------- coach (chess.com styl)
 const GRADE_DESC = {
@@ -617,7 +615,7 @@ export function renderChess() {
     return `<div class="chesscard">
       <div class="chesshead"><b>${esc(nick(n))}</b><span class="muted">${rows.length} her s rozborem</span></div>
       <div class="ratingrow"><div class="acc ${cls(acc)}" data-tip="Průměrná coach přesnost ze všech her"><small>PŘESNOST</small>${acc.toFixed(1)}</div>
-        <div class="rating" data-tip="${esc('Průměr odhadů z jednotlivých her. ' + ratingTip({ tc: '∅', acc: '∅' }))}"><small>PRŮMĚRNĚ HRAJE JAKO</small><b>${idx != null ? esc(rankName(idx)) : '—'}</b><span>♟ ~${Math.round((elo || 1500) / 25) * 25} Elo${di != null ? ` · ${di > 0 ? '+' + di + ' div. nad' : di < 0 ? di + ' div. pod' : 'přesně na'} ranku ${esc(rankName(own))}` : ''}</span></div></div>
+        <div class="rating" data-tip="${esc('Průměr odhadů z jednotlivých her. ' + ratingTip({ tc: '∅', acc: '∅', base: own != null ? rankName(own) : 'lobby', lobbyTc: Math.round(tcMean(n)) }))}"><small>PRŮMĚRNĚ HRAJE JAKO</small><b>${idx != null ? esc(rankName(idx)) : '—'}</b><span>♟ ~${Math.round((elo || 1500) / 25) * 25} Elo${own != null ? ` na ${esc(rankName(own))}` : ''}${di != null ? ` · ${di > 0 ? '+' + di + ' div. nad' : di < 0 ? di + ' div. pod' : 'přesně na'} ranku ${esc(rankName(own))}` : ''}</span></div></div>
       <div class="sparkrow" data-tip="Přesnost v posledních hrách (zleva nejstarší)">${spark(chron.slice(-20).map(x => x.c.accuracy), '#81b64c')}<span>trend přesnosti</span></div>
       <div class="cnts">${Object.entries(GRADES).map(([k, v]) => `<div class="cnt" data-tip="${esc(v.sym + ' ' + v.label + ': ' + GRADE_DESC[k])}">${badge(k)}<b>${tot[k]}</b><small>${(tot[k] / rows.length).toFixed(1)}/hra</small></div>`).join('')}</div>
       <div class="chessfacts">
@@ -788,7 +786,7 @@ async function shareCard(gameId, name) {
   T('TRACKERCRACKER', 60, 70, 34, '#ffcc00', 'Luckiest Guy');
   T(`${nick(p.name)} · ${p.champion}`, 60, 150, 76, '#fff');
   T(`${g.win ? 'VÝHRA' : 'PROHRA'} · ${p.kills}/${p.deaths}/${p.assists} · ${Math.round(g.gameDuration / 60)} min · TC ${p.score} (${p.grade})`, 60, 205, 36, g.win ? '#9fe08a' : '#ff8a80');
-  if (R) { T('HRÁL JAKO', 60, 290, 30, '#aaa'); T(R.rank.toUpperCase(), 60, 370, 92, '#ffcc00', 'Luckiest Guy'); T(`♟ ~${R.elo} Elo · ${deltaTxt(R)}`, 60, 415, 30, '#ddd', 'Patrick Hand'); }
+  if (R) { T('HRÁL JAKO', 60, 290, 30, '#aaa'); T(R.rank.toUpperCase(), 60, 370, 92, '#ffcc00', 'Luckiest Guy'); T(`♟ ~${R.elo} Elo na ${R.base} · ${deltaTxt(R)}`, 60, 415, 30, '#ddd', 'Patrick Hand'); }
   if (c) {
     T(`PŘESNOST ${c.accuracy} %`, 60, 480, 40, '#81b64c');
     const worst = [...c.moves].sort((a, b) => GRADES[a.kind].score - GRADES[b.kind].score)[0], best = c.bestMove;
@@ -834,9 +832,66 @@ function initMobileNav() {
   let last = scrollY; addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - last) > 12) { bar.classList.toggle('hide', y > last && y > 300 && !sheet.classList.contains('open')); last = y; } }, { passive: true });
 }
 
+// ---------------------------------------------------------------- nekonečný postranní panel: nálepky a blbosti až do konce stránky
+const pickR = a => a[Math.floor(Math.random() * a.length)];
+function sideData() {
+  const d = window.tcData?.() || {}, gs = (d.games || []).filter(g => !g.remake), me = n => gs.filter(g => g.players?.some(p => p.name === n));
+  const P = (n, f) => me(n).map(g => g.players.find(p => p.name === n)).map(f);
+  return { d, gs, me, P };
+}
+const SIDE_GEN = [
+  () => ({ h: '📢 REKLAMA', c: 'pink', b: pickR(['<b>Prodám účet.</b> Emerald, 0 skinů, 3 žádosti o přátelství (všechny od botů). Cena: dohodou nebo kebab.', '<b>Hledám duo.</b> Musí umět chodit na bot. Junglery prosím neodpovídejte, stejně byste nepřišli.', '<b>Koupím LP.</b> Jakékoliv množství. Platím slzami.', '<b>Kurz trefování skillshotů.</b> Lektor: Kai\'Sa W do zdi. Prvních 0 lekcí zdarma.']) }),
+  () => { const { gs } = sideData(); const w = gs.filter(g => g.win).length; return { h: '📈 BURZA LP', c: 'cyan', b: `Akcie <b>DUO-CIRKUS</b>: ${gs.length ? (w / gs.length >= 0.5 ? '🟢 +' : '🔴 −') + Math.abs(Math.round((w / gs.length - 0.5) * 200)) + ' %' : '—'}<br>Analytici doporučují: <b>${gs.length && w / gs.length >= 0.5 ? 'DRŽET' : 'PRODAT A JÍT VEN'}</b>.` }; },
+  () => ({ h: '🧠 TIP KOUČE', c: '', b: pickR(['Ward stojí 0 goldu. Šedá obrazovka stojí 30 sekund života. Spočítej si to.', 'Když nevidíš junglera, je za tebou. Vždycky.', 'Flash do zdi je taky flash. Jen trochu smutnější.', 'Ping „?“ na vlastního junglera zvyšuje winrate o 0 %. Ověřeno.', 'Baron v 20. minutě bez vize je hazard. Kasino aspoň dává drinky zdarma.', 'Recall před drakem, ne během draka.', 'Nejlepší build je ten, ve kterém neumřeš.']) }),
+  () => { const { P } = sideData(); const k = P('Majmi', p => p.champion).filter(c => c === 'Kaisa').length; return { h: "🦶 KAI'SA-METR", c: 'pink', b: `Her na Kai'Se: <b>${k}</b><br>Nohou na tapetě: <b>∞</b><br>Poměr: znepokojivý.` }; },
+  () => ({ h: '🗞 BREAKING NEWS', c: 'cyan', b: pickR(['Vědci potvrdili: support, který hraje Yuumi, není support, ale příslušenství.', 'Riot oznámil nový mód: <b>Majmi vs. vlastní tým</b>. Hraje se denně.', 'Jungler byl spatřen na botlane. Policie vyšetřuje, jestli to nebyl omyl.', 'Studie: 9 z 10 FF15 hlasování začal někdo, kdo umřel třikrát do 5. minuty.', 'Renho údajně viděl vlastní ward. Zatím nepotvrzeno.']) }),
+  () => ({ sticker: pickR(['GG EZ', 'FF15?', 'JG DIFF', '0/10 NOHY', 'KLAUN', 'NO FLASH', 'REPORT JG', '?', 'MID OR FEED', 'BOT GAP', 'S+++', 'TILT', 'LP HELL', 'INT?', 'KAI\'SA ❤', 'WARD PLS']), rot: Math.round(Math.random() * 24 - 12), col: pickR(['#ffcc00', '#ff5fa2', '#2a6fdb', '#22a447', '#7b3fe4', '#ff8a00', '#e8262b']) }),
+  () => { const { gs, P } = sideData(); const de = P('Majmi', p => p.deaths).concat(P('Kruci', p => p.deaths)).reduce((a, b) => a + b, 0); return { h: '⚰️ HŘBITOV', c: '', b: `Celkem smrtí v načtených hrách: <b>${de}</b>.<br>To je ${Math.round(de * 0.5)} minut šedé obrazovky. Za tu dobu se dá uvařit ${Math.max(1, Math.round(de / 20))}× guláš.` }; },
+  () => ({ h: '🎰 ŠTĚSTÍČKO', c: 'pink', b: `Dnešní šance na výhru: <b>${Math.floor(Math.random() * 40) + 30} %</b><br>Šance, že jungler přijde na bot: <b>${Math.floor(Math.random() * 6)} %</b>` }),
+  () => ({ h: '📜 ZÁKONÍK CIRKUSU', c: 'cyan', b: pickR(['§1 Kdo první napíše FF, ten první umře.', '§2 Kai\'Sa se nebanuje. Nikdy.', '§3 Kdo nekoupí control ward, platí pivo.', '§4 Smite steal se počítá jako vyhraný drak. Emočně.', '§5 Po druhé prohře se jde spát. (Nikdo to nedodržuje.)']) }),
+  () => { const { gs } = sideData(); const g = gs[Math.floor(Math.random() * gs.length)]; if (!g) return null; const p = g.players[0]; return { h: '🎞 Z ARCHIVU', c: '', b: `${new Date(g.gameCreation).toLocaleDateString('cs-CZ')}: ${nick(p.name)} na ${esc(p.champion)} šel <b>${p.kills}/${p.deaths}/${p.assists}</b> a ${g.win ? 'vyhrál' : 'prohrál'}. ${g.win ? 'Pamatujeme.' : 'Odpouštíme. Nezapomínáme.'}`, click: g.gameId }; },
+  () => ({ h: '☎️ LINKA DŮVĚRY', c: 'pink', b: pickR(['Prohrál jsi 5 her v řadě? Volej 1-800-UNINSTALL.', 'Jungler ti nepřišel na gank? Nejsi sám. Nikdo nejsi sám. Kromě botlane.', 'Support ti ukradl kill? Je to normální. Bolí to, ale je to normální.']) }),
+  () => ({ h: '🌡 POČASÍ NA RIFTU', c: 'cyan', b: pickR(['Na botlane očekáváme přeháňky divů pod věží.', 'Ve střední lajně jasno, mid je zase AFK.', 'V jungli hustá mlha. Vize nulová, jako obvykle.', 'Nad Baronem bouřky, doporučujeme nefacecheckovat.']) }),
+  () => { const { P } = sideData(); const cs = P('Majmi', p => p.cspm).filter(Boolean); return { h: '🌾 FARMA', c: '', b: cs.length ? `Majmiho průměr: <b>${(cs.reduce((a, b) => a + b, 0) / cs.length).toFixed(1)} CS/min</b>.<br>Profík by měl 9. Kráva na pastvě má víc.` : 'Farma zatím zavřená.' }; },
+  () => ({ sticker: pickR(['🤡', '🎪', '🐷', '🦶', '♟️', '💀', '🍌', '🔨', '🧠', '📉']), rot: Math.round(Math.random() * 40 - 20), col: '#fff', big: true }),
+  () => ({ h: '🎵 TOP HITY TÝDNE', c: 'pink', b: '1. „Jungle diff“ (remix)<br>2. „Where is my support“<br>3. „FF at 15“ ft. tým<br>4. „Kai\'Sa W miss“ (instrumental)' }),
+  () => ({ h: '🔍 HLEDÁ SE', c: '', b: pickR(['<b>Ward v river bushi.</b> Naposledy viděn v roce 2019. Odměna: 75 goldu.', '<b>Jungler.</b> Odešel farmit kempy a už se nevrátil.', '<b>Smysl života</b> po čtvrté prohře v řadě.', '<b>Flash.</b> Byl použit na útěk před minionem.']) }),
+  () => { const { d } = sideData(); const p = (d.players || [])[Math.floor(Math.random() * (d.players || []).length)]; return p?.solo ? { h: '🏅 RANK CHECK', c: 'cyan', b: `${nick(p.gameName)}: <b>${p.solo.tier} ${p.solo.rank}</b>, ${p.solo.leaguePoints} LP.<br>${p.solo.wins + p.solo.losses} her tuhle sezónu. Kdyby to byly hodiny v posilovně, byl by z toho Arnold.` } : null; },
+  () => ({ h: '🍕 MENU KANTÝNY', c: '', b: 'Polévka: <b>slzy po prohře</b><br>Hlavní chod: <b>bot gap s hranolkami</b><br>Dezert: <b>FF15 dortík</b>' }),
+  () => ({ h: '💡 VĚDĚLI JSTE, ŽE…', c: 'pink', b: pickR(['…Baron má víc vize než celý váš tým dohromady?', '…minion umírá v průměru 18 sekund po spawnu? Ty o něco později, ale ne o moc.', '…„?“ ping byl vynalezen jako forma terapie? Nefunguje.', '…Riot ukládá každý váš flash do zdi? Je to v timeline. My víme.']) }),
+  () => ({ h: '📝 BINGO', c: 'cyan', b: '<div class="bingo">' + ['FF15', 'jg AFK', '?', 'Yuumi', 'steal', 'int', 'gg ez', 'dive', 'report'].sort(() => Math.random() - 0.5).map(x => `<span${Math.random() < 0.4 ? ' class="x"' : ''}>${x}</span>`).join('') + '</div>' })
+];
+function makeSideBox(i, recent) {
+  let it = null;
+  for (let tries = 0; !it && tries < 8; tries++) { const k = Math.floor(Math.random() * SIDE_GEN.length); if (recent.includes(k)) continue; it = SIDE_GEN[k](); if (it) { recent.push(k); if (recent.length > 6) recent.shift(); } }
+  if (!it) it = SIDE_GEN[2]();
+  const el = document.createElement('div'); el.className = 'sfill';
+  if (it.sticker) { el.classList.add('sticker2'); el.innerHTML = `<span style="--r:${it.rot}deg;background:${it.col}"${it.big ? ' class="big"' : ''}>${esc(it.sticker)}</span>`; return el; }
+  el.classList.add('sbox');
+  el.innerHTML = `<div class="shead ${it.c}"><span>${it.h}</span></div><div class="sbody">${it.b}</div>`;
+  if (it.click) { el.style.cursor = 'pointer'; el.onclick = () => window.jumpGame?.(it.click); }
+  return el;
+}
+function initSideFill() {
+  const side = document.querySelector('.side'), main = document.querySelector('.main'); if (!side || !main) return;
+  const recent = []; let busy = false;
+  const fill = () => {
+    if (busy) return; busy = true;
+    try {
+      if (innerWidth <= 1050) { side.querySelectorAll('.sfill').forEach(e => e.remove()); return; }
+      const target = main.getBoundingClientRect().bottom;
+      for (let g = 0; side.getBoundingClientRect().bottom < target - 60 && g < 60; g++) side.append(makeSideBox(g, recent));
+      for (let g = 0; g < 60; g++) { const l = side.lastElementChild; if (!l?.classList.contains('sfill') || side.getBoundingClientRect().bottom - l.offsetHeight - 18 < target) break; l.remove(); }
+    } finally { busy = false; }
+  };
+  new ResizeObserver(() => requestAnimationFrame(fill)).observe(main);
+  addEventListener('resize', fill); setTimeout(fill, 2000);
+}
+
 export function initExtra() {
   window.openReport = openReport2;
   initMobileNav();
+  initSideFill();
   setInterval(() => { renderChess(); renderBrain(); }, 2500); setTimeout(() => { renderChess(); renderBrain(); }, 800);
   try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st17/')).forEach(r => c.delete(r)))); } catch {}
   initTips();
