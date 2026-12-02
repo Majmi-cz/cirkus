@@ -68,3 +68,25 @@ export function gamePhases(match, timeline, duoPuuids, story) {
   story.laneDedup = true;
   story.narrative.sort((a, b) => a.t - b.t);
 }
+
+// Když support opustil ADC, část prohrané botlane (gap, prohraná 2v2, smrti do 15.) se přesune na supporta.
+// af = (podíl supportu na smrtích ADC + 0,25 × minuty, kdy byl jinde) / smrti ADC v lane fázi, max 0,9.
+export function supportShift(story) {
+  const S = story?.coach?.support, A = S?.abandon;
+  if (!A) return;
+  const adcRow = story.phases?.players.find(p => p.role === 'BOTTOM');
+  if (!adcRow || adcRow.key === S.who) return;
+  const ld = Math.max(1, adcRow.lane?.d || A.adc2v1 || 1);
+  const af = Math.min(0.9, ((A.share || 0) + 0.25 * (A.min || 0)) / ld);
+  A.af = +af.toFixed(2);
+  if (af < 0.2) return;
+  const LANE = /( GAP$|DO 15\. MINUTY$|^BOT 2v2 PROHRÁNO)/;
+  let moved = 0;
+  for (const n of story.narrative) if (n.who === adcRow.key && n.weight > 0 && LANE.test(n.title)) {
+    const d = n.weight * af; n.weight = +(n.weight - d).toFixed(2); moved += d;
+    n.text += ` (${Math.round(af * 100)} % téhle viny jde za supportem, který na botu nebyl.)`;
+  }
+  story.narrative.push({ t: 15 * 60000 + 3, time: '15:00', icon: '🚪', title: 'SUP GAP', text: `${S.name} nechal ADC (${adcRow.champion}) na botu samotného. Podle rovnice (podíl na smrtích ADC ${A.share} + ${A.min} min jinde, na ${ld} smrtí ADC v lane fázi) jde ${Math.round(af * 100)} % prohrané botlane za supportem, ne za ADC.`, who: S.who, weight: +moved.toFixed(2), tone: 'bad' });
+  if (af >= 0.5) { story.tags = (story.tags || []).filter(t => t !== 'BOT GAP' && t !== 'LANE GAP'); story.tags.includes('SUP GAP') || story.tags.push('SUP GAP'); }
+  story.narrative.sort((a, b) => a.t - b.t);
+}

@@ -15,6 +15,7 @@ export const TAG_INFO = {
   'CARRY': 'Někdo z vás měl nejvyšší Cracker score v týmu a táhl hru.',
   'DUO DIFF': 'Random měl nejhezčí KDA, ale vy jste hru odtáhli taky.',
   'CARRIED': 'Random v týmu hrál o třídu líp než vy oba. Pošlete mu kytku.',
+  'SUP GAP': 'Support nechal ADC na botu samotného. Velká část prohrané botlane jde za ním, ne za ADC (rovnice v rozboru).',
   'ZBYTEK TÝMU GAP': 'Jeden z vás vyhrál lajnu a v mid game držel krok, prohrálo se to jinde. Jeho vina se krátí.',
   'RANDOM FAKE CARRY': 'Random vypadá podle KDA jako carry, ale ve skutečnosti intil early a rozjel se na vaší práci. Reálný carry je ten, koho tracker jmenuje v rozboru.',
   'LANE KING': 'Vyhraná lajna: 3+ killy a max 1 smrt do 14:00, nebo +1,5k goldu ve 14. minutě, nebo před soupeřem 70 % hry.',
