@@ -174,22 +174,32 @@ export function gameBlameHtml(g, labelFn, colorFn) {
 }
 
 // ---------------------------------------------------------------- coach (chess.com styl)
-const badge = k => `<span class="mv mv-${k}" data-tip="${esc(GRADES[k].label)}">${GRADES[k].sym}</span>`;
+const GRADE_DESC = {
+  brilliant: 'Tah, který bys v rozboru čekal málokdy: riskantní a vyšel. Multikill, sólo kill ve přesile soupeřů. Brilantní je proto, že vytvořil výhodu z ničeho.',
+  great: 'Výrazně dobrý tah, který otočil situaci: first blood, sebraný shutdown, sólo kill v lajně, Baron, teamfight s velkým podílem damage.',
+  best: 'Správně zahraná situace: kill s parťákem v lajně, objektiv pro tým. Přesně to, co se tam mělo stát.',
+  good: 'Solidní tah s užitkem pro tým: asistence na first blood nebo shutdown, věž.',
+  inaccuracy: 'Malá chyba: smrt bez velkých následků, chybění u fightu nebo objektivu na druhé straně mapy.',
+  miss: 'Promarněná šance: lane soupeř měl pár HP blízko tebe a odešel živý.',
+  mistake: 'Chyba, která něco stála: sólo smrt v lajně, smrt pod jejich věží, chycený turista, teamfight skoro bez damage.',
+  blunder: 'Hrubka: smrt těsně před objektivem, dive pod věž v lane fázi, odevzdaný velký shutdown. Rozhodovalo to hru.'
+};
+const badge = (k, m) => `<span class="mv mv-${k}" data-tip="${esc(GRADES[k].sym + ' ' + GRADES[k].label + (m ? ` · ${m.time} · ${m.title}. ${m.comment}${m.better ? ' Lepší tah: ' + m.better : ''}` : ' · ' + GRADE_DESC[k]))}">${GRADES[k].sym}</span>`;
 export function coachHtml(g) {
   const c = g.story?.coach;
   if (g.remake) return '';
   if (!c) return g.story ? '' : '<div class="coach muted">♟️ Coach rozbor se načítá z timeline…</div>';
   const cards = c.players.map(r => {
-    const cnt = Object.entries(GRADES).map(([k, v]) => `<div class="cnt" data-tip="${esc(v.label)}">${badge(k)}<b>${r.counts[k]}</b>${r.opp ? `<small>${r.opp.counts[k]}</small>` : ''}</div>`).join('');
-    const moves = r.moves.filter(m => m.kind !== 'good' || r.moves.length < 25).map(m => `<div class="move ${m.kind}"><span class="t">${m.time}</span>${badge(m.kind)}<div><b>${esc(m.title)}</b><p>${esc(m.comment)}</p>${m.better ? `<p class="better">💡 Lepší tah: ${esc(m.better)}</p>` : ''}</div></div>`).join('');
+    const cnt = Object.entries(GRADES).map(([k, v]) => `<div class="cnt" data-tip="${esc(v.sym + ' ' + v.label + ': ' + GRADE_DESC[k] + ' (velké číslo ty, malé lane soupeř)')}">${badge(k)}<b>${r.counts[k]}</b>${r.opp ? `<small>${r.opp.counts[k]}</small>` : ''}</div>`).join('');
+    const moves = r.moves.filter(m => m.kind !== 'good' || r.moves.length < 25).map(m => `<div class="move ${m.kind}"><span class="t">${m.time}</span>${badge(m.kind, m)}<div><b>${esc(m.title)}</b><p>${esc(m.comment)}</p>${m.better ? `<p class="better">💡 Lepší tah: ${esc(m.better)}</p>` : ''}</div></div>`).join('');
     const accCls = a => (a >= 85 ? 'a-hi' : a >= 70 ? 'a-mid' : a >= 50 ? 'a-low' : 'a-bad');
     return `<div class="ccard">
       <div class="chead"><b>${esc(nick(r.name))} · ${esc(r.champion)}</b>${r.opp ? `<span class="muted">vs ${esc(r.opp.champion)}</span>` : ''}</div>
       <div class="accrow"><div class="acc ${accCls(r.accuracy)}" data-tip="Přesnost ve stylu chess.com: průměr hodnocení všech tvých tahů (killy, smrti, objektivy, promarněné šance), hrubky strhávají navíc."><small>PŘESNOST</small>${r.accuracy}</div>${r.opp ? `<div class="acc opp ${accCls(r.opp.accuracy)}" data-tip="Přesnost lane soupeře spočítaná stejně"><small>${esc(r.opp.champion)}</small>${r.opp.accuracy}</div>` : ''}<div class="elo" data-tip="Odhad „šachového Elo“ podle přesnosti. Čistě pro srandu.">♟️ hrál jako<br><b>~${r.elo} Elo</b></div>${r.phase.lane != null || r.phase.late != null ? `<div class="elo" data-tip="Přesnost zvlášť v lane fázi (do 14:00) a ve zbytku hry">🛣 lajna <b>${r.phase.lane ?? '—'}</b><br>⚔️ zbytek <b>${r.phase.late ?? '—'}</b></div>` : ''}</div>
       <div class="cnts">${cnt}</div>
       <div class="csum">${r.summary.map(s => `<p>🎓 ${esc(s)}</p>`).join('')}</div>
-      ${r.key && GRADES[r.key.kind].score < 60 ? `<div class="keymove">🔑 Klíčový moment: ${badge(r.key.kind)} <b>${r.key.time} ${esc(r.key.title)}</b></div>` : ''}
-      <details class="moves"><summary>Všechny tahy (${r.moves.length})</summary>${moves || '<p class="muted">Žádné důležité tahy.</p>'}</details>
+      ${r.key && GRADES[r.key.kind].score < 60 ? `<div class="keymove">🔑 Klíčový moment: ${badge(r.key.kind, r.key)} <b>${r.key.time} ${esc(r.key.title)}</b></div>` : ''}
+      <details class="moves" open><summary>Všechny tahy (${r.moves.length})</summary>${moves || '<p class="muted">Žádné důležité tahy.</p>'}</details>
     </div>`;
   }).join('');
   const tour = c.catches?.length ? `<div class="keymove" data-tip="Smrt mimo tým: nikdo z vašeho týmu do 2200 jednotek, zabili tě aspoň dva, po 12. minutě a ne těsně před objektivem.">🧳 Chycení turisté v téhle hře: ${Object.entries(c.catches.reduce((m, x) => (m[nick(x.name) + ' (' + x.champion + ')'] = [...(m[nick(x.name) + ' (' + x.champion + ')'] || []), x.time], m), {})).map(([n, t]) => `<b>${esc(n)}</b> ${t.length}× (${t.join(', ')})`).join(' · ')}</div>` : '';
