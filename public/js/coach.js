@@ -142,6 +142,7 @@ export function analyzeCoach(match, timeline, duoPuuids) {
 
   // champ select: bany + kdo vás zničil a nikdo ho nebanoval
   const T = duo[0].teamId;
+  const support = supportReview(info, frames, kills, epic, P, T, duoPuuids, posAt);
   const teamBans = tid => (info.teams.find(t => t.teamId === tid)?.bans || []).map(b => b.championId).filter(x => x > 0);
   const enemies = info.participants.filter(p => p.teamId !== T);
   const topE = [...enemies].sort((a, b) => b.kills + b.assists * 0.5 - (a.kills + a.assists * 0.5))[0];
@@ -150,7 +151,7 @@ export function analyzeCoach(match, timeline, duoPuuids) {
   if (topE && topE.kills >= 8) notes.push(`${topE.championName} šel ${topE.kills}/${topE.deaths}/${topE.assists} a nikdo ho nezabanoval. Příště ban.`);
   const wasted = ourBans.filter(id => !info.participants.some(p => p.championId === id)).length;
   if (ourBans.length && wasted === ourBans.length) notes.push('Všechny vaše bany šly na championy, kteří by stejně nikoho nezajímali. Aspoň že jste banovali.');
-  return { players, catches: catches.filter(c => c.team === T), fights: bigFights.length, bans: { ours: ourBans, theirs: theirBans }, picks: info.participants.map(p => ({ team: p.teamId === T ? 'ours' : 'theirs', championId: p.championId, champion: p.championName, role: p.teamPosition })), notes };
+  return { players, support, catches: catches.filter(c => c.team === T), fights: bigFights.length, bans: { ours: ourBans, theirs: theirBans }, picks: info.participants.map(p => ({ team: p.teamId === T ? 'ours' : 'theirs', championId: p.championId, champion: p.championName, role: p.teamPosition })), notes };
 }
 
 function coachSummary(r) {
@@ -161,5 +162,49 @@ function coachSummary(r) {
   if (c.brilliant || c.great) out.push(`Dobré momenty: ${c.brilliant ? `${c.brilliant}× brilantní` : ''}${c.brilliant && c.great ? ', ' : ''}${c.great ? `${c.great}× skvělý tah` : ''}.`);
   if (r.phase.lane != null && r.phase.late != null) out.push(r.phase.lane - r.phase.late >= 15 ? 'Lajnu jsi hrál výrazně líp než zbytek hry. Po 14. minutě ses ztratil v mid game.' : r.phase.late - r.phase.lane >= 15 ? 'Lajna nic moc, ale v mid a late game ses zvedl.' : 'Lane fáze i zbytek hry na podobné úrovni.');
   if (r.opp) out.push(r.opp.accuracy > a + 8 ? `Lane soupeř (${r.opp.champion}) hrál přesněji: ${r.opp.accuracy} %.` : a > r.opp.accuracy + 8 ? `Lane soupeře (${r.opp.champion}, ${r.opp.accuracy} %) jsi přehrál.` : `S lane soupeřem (${r.opp.champion}, ${r.opp.accuracy} %) jste byli zhruba na stejné úrovni.`);
+  return out;
+}
+
+// ---------------------------------------------------------------- support: vize, roaming, gruby, divy na ADC, agrese, draft
+const ENCHANT = new Set(['Soraka', 'Sona', 'Yuumi', 'Seraphine', 'Milio', 'Janna', 'Nami', 'Lulu', 'Karma', 'Renata', 'Taric']);
+const WEAK_LANE = new Set(['Soraka', 'Sona', 'Yuumi', 'Seraphine', 'Milio']);
+const HOOK = new Set(['Blitzcrank', 'Thresh', 'Nautilus', 'Pyke', 'Leona', 'Rell', 'Alistar', 'Rakan', 'Maokai', 'Braum']);
+const ALLIN_ADC = new Set(['Tristana', 'Draven', 'Samira', 'Kalista', 'Lucian', 'Nilah', 'Kaisa', 'Vayne', 'Xayah']);
+const ENGAGE_FOR_KAISA = new Set(['Nautilus', 'Leona', 'Rakan', 'Alistar', 'Rell', 'Thresh', 'Blitzcrank', 'Pyke', 'Maokai', 'Braum', 'Taric', 'Lulu', 'Nami']);
+function supportReview(info, frames, kills, epic, P, T, duoPuuids, posAt) {
+  const s = info.participants.find(p => p.teamId === T && p.teamPosition === 'UTILITY');
+  if (!s) return null;
+  const adc = info.participants.find(p => p.teamId === T && p.teamPosition === 'BOTTOM');
+  const eSup = info.participants.find(p => p.teamId !== T && p.teamPosition === 'UTILITY'), eAdc = info.participants.find(p => p.teamId !== T && p.teamPosition === 'BOTTOM');
+  const isDuo = duoPuuids.includes(s.puuid), who = isDuo ? s.riotIdGameName : 'r:UTILITY';
+  const name = `${isDuo ? ({ majmi: 'Majmi', kruci: 'Renho' }[String(s.riotIdGameName).toLowerCase()] || s.riotIdGameName) : 'Random support'} (${s.championName})`;
+  const win = s.win, notes = [], clk = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+  const note = (t, icon, title, text, weight, tone = 'bad') => notes.push({ t, time: clk(t), icon, title, text, who, weight: win ? 0 : weight, tone });
+  const base = p => !p || (p.x < 2600 && p.y < 2600) || (p.x > 12200 && p.y > 12200);
+  const inBot = p => p && p.x > 8500 && p.y < 6500;
+  let roam = 0, tot = 0;
+  for (let i = 3; i <= Math.min(14, frames.length - 1); i++) { const p = frames[i]?.participantFrames?.[s.participantId]?.position; if (base(p)) continue; tot++; if (!inBot(p)) roam++; }
+  const roamShare = tot ? roam / tot : 0;
+  const grubs = epic.filter(e => e.monsterType === 'HORDE' && [e.killerId, ...(e.assistingParticipantIds || [])].includes(s.participantId)).length;
+  const grubsLost = epic.filter(e => e.monsterType === 'HORDE' && (e.killerTeamId ?? P[e.killerId]?.teamId) !== T).length;
+  const own = T === 100 ? [[10504, 1029], [13866, 4505]] : [[13866, 4505], [10504, 1029]];
+  const ownBot = T === 100 ? [[10504, 1029], [6919, 1483]] : [[13866, 4505], [13327, 8226]];
+  // divy na ADC: náš ADC zabitý pod vlastní botovou věží do 14:00 a support daleko nebo mrtvý
+  const dives = adc ? kills.filter(e => e.victimId === adc.participantId && e.timestamp < 14 * 60000 && e.position && ownBot.some(([x, y]) => Math.hypot(e.position.x - x, e.position.y - y) < 1300)).filter(e => {
+    const sp = posAt(s.participantId, e.timestamp), dead = kills.some(k => k.victimId === s.participantId && e.timestamp - k.timestamp >= 0 && e.timestamp - k.timestamp < 30000);
+    return dead || !sp || Math.hypot(sp.x - e.position.x, sp.y - e.position.y) > 2200;
+  }) : [];
+  const early = kills.filter(e => e.timestamp < 14 * 60000 && [e.killerId, ...(e.assistingParticipantIds || [])].includes(s.participantId)).length;
+  const vspm = s.challenges?.visionScorePerMinute ?? (s.visionScore || 0) / (info.gameDuration / 60);
+  const cw = s.challenges?.controlWardsPlaced ?? s.visionWardsBoughtInGame ?? 0;
+  const out = { name, champion: s.championName, who, isDuo, vspm: +vspm.toFixed(2), cw, roamShare: Math.round(roamShare * 100), grubs, grubsLost, dives: dives.length, early, notes };
+  if (vspm < 1.5) note(15 * 60000, '🦯', 'SUPPORT BEZ VIZE', `${name}: vision score ${vspm.toFixed(2)} za minutu (support by měl mít aspoň 1,5–2), ${cw} control wardů. Mapa tmavá jak jeho budoucnost.`, 0.8 + (1.5 - vspm) * 0.8);
+  else if (vspm >= 2.2) note(15 * 60000, '👁️', 'VIZE OK', `${name}: ${vspm.toFixed(2)} vision score za minutu, ${cw} control wardů. Aspoň něco.`, 0, 'good');
+  if (roamShare < 0.12 && grubs === 0 && grubsLost >= 2) note(9 * 60000, '🐛', 'SUPPORT NEROAMUJE', `${name} strávil v lane fázi mimo botlane jen ${Math.round(roamShare * 100)} % času a na grubech nebyl ani jednou (soupeř jich vzal ${grubsLost}). Support přilepený k ADC je jen drahý ward.`, 0.6);
+  else if (roamShare >= 0.3 || grubs >= 2) note(9 * 60000, '🧭', 'SUPPORT ROAMUJE', `${name}: mimo botlane ${Math.round(roamShare * 100)} % lane fáze, na grubech ${grubs}×.`, 0, 'good');
+  if (dives.length) note(dives[0].timestamp, '🏰', `ADC DIVNUTÝ ${dives.length}× BEZ SUPPORTU`, `${adc ? adc.championName : 'ADC'} umřel ${dives.length}× pod vlastní věží (${dives.map(e => clk(e.timestamp)).join(', ')}) a ${name} byl daleko nebo mrtvý. Nechat ADC divnout je supportova práce naopak.`, Math.min(2.2, 0.7 * dives.length));
+  if (early === 0 && info.gameDuration > 18 * 60) note(14 * 60000, '🐑', 'PASIVNÍ SUPPORT', `${name} nebyl do 14:00 u jediného killu. Žádná agrese, žádný engage, jen stání za minionama.`, 0.6);
+  if (WEAK_LANE.has(s.championName) && eSup && eAdc && HOOK.has(eSup.championName) && ALLIN_ADC.has(eAdc.championName)) note(0, '🎯', `DRAFT: ${s.championName.toUpperCase()} DO ${eAdc.championName.toUpperCase()} + ${eSup.championName.toUpperCase()}`, `${name} picknul ${s.championName} proti all-in botlane ${eAdc.championName} + ${eSup.championName}. Proti hooku a divu je to doslova pozvánka na vlastní smrt. Patří sem engage nebo disengage support (Braum, Rell, Alistar, Janna).`, 1.4);
+  if (adc && adc.championName === 'Kaisa' && !ENGAGE_FOR_KAISA.has(s.championName)) note(0, '🧩', `DRAFT: ${s.championName.toUpperCase()} K KAI'SE`, `Kai'Sa potřebuje supporta s CC, aby mohla stackovat pasivku a jít na R. ${s.championName} jí nic z toho nedá.`, 0.5);
   return out;
 }

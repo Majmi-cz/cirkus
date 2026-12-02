@@ -13,7 +13,7 @@ export const TAG_INFO = {
   'CARRY': 'Někdo z vás měl nejvyšší Cracker score v týmu a táhl hru.',
   'DUO DIFF': 'Random měl nejhezčí KDA, ale vy jste hru odtáhli taky.',
   'CARRIED': 'Random v týmu hrál o třídu líp než vy oba. Pošlete mu kytku.',
-  'FAKE CARRY': 'Random vypadá podle KDA jako carry, ale ve skutečnosti intil early a rozjel se na vaší práci.',
+  'RANDOM FAKE CARRY': 'Random vypadá podle KDA jako carry, ale ve skutečnosti intil early a rozjel se na vaší práci. Reálný carry je ten, koho tracker jmenuje v rozboru.',
   'LANE KING': 'Vyhraná lajna: 3+ killy a max 1 smrt do 14:00, nebo +1,5k goldu ve 14. minutě, nebo před soupeřem 70 % hry.',
   'LANE GAP': 'Lajna prohraná o 2–3k goldu a víc.',
   'BOT GAP': 'Botlane prohrála 2v2 aspoň dvakrát do 15. minuty.',
@@ -88,7 +88,7 @@ function initTips() {
 const cleanTitle = t => String(t || '').replace(/\s*\(\d+:\d+\)/g, '').replace(/\s*\(\d+\.\s*min\)/g, '').replace(/\s*\(-\d+\)/g, '').replace(/\s*\(\+[\d.,]+k\)/g, '')
   .replace(/^\S+ DRAK (PRO NĚ|UKRADENÝ)/, 'DRAK $1').replace(/^.+ UTEKL \d+× NA PÁR HP$/, 'SOUPEŘ UTEKL NA PÁR HP').replace(/^-\d+ DO 15\. MINUTY$/, 'UMÍRÁNÍ DO 15. MINUTY')
   .replace(/^(\w+): \d+ GANKŮ OD NICH, \d+ OD NÁS$/, '$1: GANKY OD NICH').replace(/^(\w+): \d+ GANKŮ, 0 KILLŮ$/, '$1: GANKY BEZ KILLŮ').replace(/^DRACI \d+:\d+$/, 'DRACI PROHRÁNI').replace(/^BARON \d+:\d+$/, 'BARON PRO NĚ').replace(/^VĚŽE \d+:\d+$/, 'VĚŽE PROHRÁNY')
-  .replace(/\s*\d+×$/, '').replace(/ \d+× /, ' ').trim();
+  .replace(/^DRAFT: .*$/, 'ŠPATNÝ DRAFT SUPPORTU').replace(/\s*\d+×$/, '').replace(/ \d+× /, ' ').trim();
 const keyOf = o => (o.duo ? o.name : 'r:' + (o.role || 'X'));
 // stejná matematika jako computeBlame v analysis.js, jen si pamatuje, za co přesně kdo dostal vinu
 export function blameParts(g) {
@@ -134,7 +134,8 @@ const REASON_INFO = {
   'CC DIFF': 'Soupeř vás znehybnil výrazně víckrát.', 'SKILLSHOT DIFF': 'Soupeř uhnul vašim skillshotům mnohem víc než vy jejich.',
   'THROW': 'Vedli jste a prohráli. Rozpočítáno na celý tým podle výkonu.', 'BOD ZLOMU': 'Dvě minuty, kdy se hra zlomila.',
   'LAJNA VYHRANÁ, HRA NE': 'Jeden z vás vyhrál lajnu, ale zbytek týmu to nedotáhl. Jde na ostatní.',
-  'OSUD': 'Konstanta za vesmír. Má strop.', 'SOUPEŘ UTEKL NA PÁR HP': 'Lane soupeř byl pod 100 HP a přežil.',
+  'OSUD': 'Konstanta za vesmír. Má strop.', 'SUPPORT BEZ VIZE': 'Support pod 1,5 vision score za minutu.', 'SUPPORT NEROAMUJE': 'Support v lane fázi skoro neopustil bot a nebyl na grubech, zatímco je soupeř bral.',
+  'ADC DIVNUTÝ BEZ SUPPORTU': 'Náš ADC umřel pod vlastní věží v lane fázi a support byl daleko nebo mrtvý.', 'PASIVNÍ SUPPORT': 'Support nebyl do 14:00 u žádného killu.', 'ŠPATNÝ DRAFT SUPPORTU': 'Slabý lane support (Soraka, Sona, Yuumi…) proti hooku a all-in ADC, nebo support bez CC ke Kai\'Se.', 'SOUPEŘ UTEKL NA PÁR HP': 'Lane soupeř byl pod 100 HP a přežil.',
   'UMÍRÁNÍ DO 15. MINUTY': '3+ smrti do 15. minuty.', 'BOT 2v2 PROHRÁNO': 'Botlane prohrála 2v2 bez junglerů.'
 };
 const reasonInfo = l => REASON_INFO[l.replace(' (podíl za tým)', '')] || (l.startsWith('Slabý výkon') ? 'Cracker score pod 62 a nadprůměrný podíl na smrtích týmu.' : / GAP$/.test(l) ? 'Lajna prohraná o hodně goldu.' : /SOLO-KILLNUT/.test(l) ? 'Lane soupeř ho dal sám víckrát.' : /GANKY/.test(l) ? 'Ganky na lajnu: od nich víc než od nás, nebo naše ganky bez výsledku.' : '');
@@ -189,7 +190,8 @@ export function coachHtml(g) {
     </div>`;
   }).join('');
   const tour = c.catches?.length ? `<div class="keymove" data-tip="Smrt mimo tým: nikdo z vašeho týmu do 2200 jednotek, zabili tě aspoň dva, po 12. minutě a ne těsně před objektivem.">🧳 Chycení turisté v téhle hře: ${Object.entries(c.catches.reduce((m, x) => (m[nick(x.name) + ' (' + x.champion + ')'] = [...(m[nick(x.name) + ' (' + x.champion + ')'] || []), x.time], m), {})).map(([n, t]) => `<b>${esc(n)}</b> ${t.length}× (${t.join(', ')})`).join(' · ')}</div>` : '';
-  return `<div class="coach"><h4 class="h4">♟️ COACH ROZBOR <small class="muted">(jako chess.com Game Review)</small></h4>${tour}<div class="ccards">${cards}</div>${champSelectHtml(c)}</div>`;
+  const sp = c.support ? `<div class="keymove" style="background:#2d3a4a" data-tip="Supporti se měří zvlášť: vize, roaming a gruby v lane fázi, jestli nechali ADC divnout, agrese do 14:00 a draft proti enemy botlane.">🛡 <b>Support ${esc(c.support.name)}</b>: vize ${c.support.vspm}/min · ${c.support.cw} control wardů · mimo bot ${c.support.roamShare} % lane fáze · gruby ${c.support.grubs} (soupeř ${c.support.grubsLost}) · ADC divnutý bez něj ${c.support.dives}× · killy/asisty do 14:00 ${c.support.early}${c.support.notes.length ? '<br>' + c.support.notes.map(n => `${n.icon} <b>${esc(n.title)}</b>`).join(' · ') : ''}</div>` : '';
+  return `<div class="coach"><h4 class="h4">♟️ COACH ROZBOR <small class="muted">(jako chess.com Game Review)</small></h4>${tour}${sp}<div class="ccards">${cards}</div>${champSelectHtml(c)}</div>`;
 }
 const champIcon = id => { const ch = champById[id]; return ch ? `<img src="${DD}/cdn/${ddv}/img/champion/${ch.id}.png" alt="${esc(ch.name)}" data-tip="${esc(ch.name)}" loading="lazy">` : `<span class="ph" data-tip="Champion #${id}"></span>`; };
 function champSelectHtml(c) {
