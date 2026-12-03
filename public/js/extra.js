@@ -180,7 +180,7 @@ export function gameBlameHtml(g, labelFn, colorFn) {
 // ---------------------------------------------------------------- barvy tagů: dobré / není to na vás / špatné / info / sranda
 const TAG_CAT = {
   good: ['CARRY', 'DUO DIFF', 'LANE KING', 'DRAČÍ SOUL', 'STOMP', 'DEATHLESS', 'PENTA', 'QUADRA', 'FIRST BLOOD', 'S TIER', 'DODGE KINGS', 'ENEMY AFK', 'WIN'],
-  excuse: ['SUP GAP', 'ZBYTEK TÝMU GAP', 'RANDOM FAKE CARRY', 'JG DIFF', 'AFK JUNGLER', 'JG NA BOTU NEBYL', 'STEAL', 'LEAVER', 'RANDOM INT', 'GANK MAGNET', 'SMURF'],
+  excuse: ['SUP GAP', 'HOOK DO PRDELE', 'ZBYTEK TÝMU GAP', 'RANDOM FAKE CARRY', 'JG DIFF', 'AFK JUNGLER', 'JG NA BOTU NEBYL', 'STEAL', 'LEAVER', 'RANDOM INT', 'GANK MAGNET', 'SMURF'],
   bad: ['LANE GAP', 'BOT GAP', 'SOUL ZAHOZEN', 'THROW', 'DOMINO', 'DRAČÍ BUFFET', 'ENEMY SOUL', 'GET STOMPED', 'INT FEST', 'F TIER', 'SKILLSHOT DIFF', 'CC DIFF', 'LOSS'],
   meh: ['FF15', 'FF20', 'SURRENDER', 'CARRIED'],
   info: ['DUO', 'SÓLO', 'MARATON', 'SPEEDRUN', 'AUTOFILL'],
@@ -893,7 +893,7 @@ export function initExtra() {
   initMobileNav();
   initSideFill();
   setInterval(() => { renderChess(); renderBrain(); }, 2500); setTimeout(() => { renderChess(); renderBrain(); }, 800);
-  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st17/')).forEach(r => c.delete(r)))); } catch {}
+  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st18/')).forEach(r => c.delete(r)))); } catch {}
   initTips();
   if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
   document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });

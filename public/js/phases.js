@@ -90,3 +90,35 @@ export function supportShift(story) {
   if (af >= 0.5) { story.tags = (story.tags || []).filter(t => t !== 'BOT GAP' && t !== 'LANE GAP'); story.tags.includes('SUP GAP') || story.tags.push('SUP GAP'); }
   story.narrative.sort((a, b) => a.t - b.t);
 }
+
+// Engage support (hook, Leona E…) začne fight, umře jako první a tým ho prohraje: vina jde za supportem.
+// Riot neukládá, koho kdo hooknul, takže poznáme jen fight, který začal smrtí supportu a skončil prohrou.
+const ENGAGE = new Set(['Blitzcrank', 'Thresh', 'Nautilus', 'Leona', 'Pyke', 'Rell', 'Alistar', 'Rakan', 'Maokai', 'Amumu', 'Braum', 'TahmKench']);
+export function supportEngage(match, timeline, duoPuuids, story) {
+  const ps = match?.info?.participants; if (!ps || !story?.narrative) return;
+  const me = ps.find(p => duoPuuids.includes(p.puuid)); if (!me) return;
+  const team = me.teamId, sup = ps.find(p => p.teamId === team && p.teamPosition === 'UTILITY');
+  if (!sup || !ENGAGE.has(sup.championName)) return;
+  const P = Object.fromEntries(ps.map(p => [p.participantId, p]));
+  const kills = (timeline?.info?.frames || []).flatMap(f => f.events || []).filter(e => e.type === 'CHAMPION_KILL').sort((a, b) => a.timestamp - b.timestamp);
+  const fights = [];
+  for (const k of kills) {
+    const f = fights[fights.length - 1], d = f && Math.hypot(k.position.x - f.x, k.position.y - f.y);
+    if (f && k.timestamp - f.last <= 12000 && d <= 3000) { f.ks.push(k); f.last = k.timestamp; } else fights.push({ ks: [k], last: k.timestamp, x: k.position.x, y: k.position.y });
+  }
+  const supDuo = duoPuuids.includes(sup.puuid), who = supDuo ? sup.riotIdGameName : 'r:UTILITY';
+  const clock = t => `${Math.floor(t / 60000)}:${String(Math.floor(t / 1000) % 60).padStart(2, '0')}`;
+  let n = 0, total = 0;
+  for (const f of fights) {
+    const ours = f.ks.filter(k => P[k.victimId]?.teamId === team), theirs = f.ks.filter(k => P[k.victimId]?.teamId !== team);
+    if (!ours.length || ours[0].victimId !== sup.participantId || ours.length < 3 || ours.length - theirs.length < 2 || ours[0] !== f.ks[0]) continue;
+    const by = {}; ours.forEach(k => { const c = P[k.killerId]?.championName; if (c) by[c] = (by[c] || 0) + 1; });
+    const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
+    const w = +(0.5 * (ours.length - 1)).toFixed(2); n++; total += w;
+    story.narrative.push({ t: ours[0].timestamp, time: clock(ours[0].timestamp), icon: '🪝', title: `ŠPATNÝ ENGAGE (${sup.championName.toUpperCase()})`, text: `${sup.riotIdGameName} (${sup.championName}) umřel ve fightu jako první a hned po něm padli ${ours.slice(1).map(k => P[k.victimId].championName).join(', ')}. Fight jste prohráli ${theirs.length}:${ours.length}${top && top[1] >= 2 ? `, ${top[0]} z toho vzal${/a$|ah$/.test(top[0]) ? 'a' : ''} ${top[1]} killy` : ''}. Riot nezaznamenává, koho kdo hooknul, ale fight začal smrtí supportu, takže vina za ostatní smrti v něm jde hlavně za ním.`, who, weight: w, tone: 'bad' });
+    // smrti ostatních v tomhle fightu se ostatním krátí
+    const dead = new Set(ours.slice(1).map(k => k.timestamp));
+    story.narrative.forEach(b => { if (b.who && b.who !== who && b.weight > 0 && [...dead].some(t => Math.abs((b.t || 0) - t) <= 3000)) b.weight = +(b.weight * 0.4).toFixed(2); });
+  }
+  if (n) { story.engage = { n, total, champ: sup.championName }; story.tags = story.tags || []; n >= 2 && !story.tags.includes('HOOK DO PRDELE') && story.tags.push('HOOK DO PRDELE'); }
+}
