@@ -846,8 +846,9 @@ function initMobileNav() {
 // ---------------------------------------------------------------- NAŠE CESTA: ranky po sezónách (z op.gg) + tracker LP
 // Data minulých sezón nejsou v Riot API, jsou opsaná z op.gg (Solo/Duo, konec sezóny). Doplnit lze sem.
 const JOURNEY = {
-  Majmi: { src: 'op.gg, 4. 12. 2026', seasons: [['S2023 split 2', 'GOLD', 'IV', 73], ['S2024 split 1', 'SILVER', 'III', 75], ['S2024 split 2', 'SILVER', 'III', 78], ['S2024 split 3', 'GOLD', 'III', 50], ['S2025', 'EMERALD', 'IV', 0]] },
-  Kruci: { src: null, seasons: [] }
+  // [sezóna, tier, divize, LP na konci sezóny, peak (null = op.gg ho pro minulé sezóny neukazuje)]
+  Majmi: { src: 'op.gg, 4. 12. 2026', peakNow: ['DIAMOND', 'III', 56], seasons: [['S2023 split 2', 'GOLD', 'IV', 73, null], ['S2024 split 1', 'SILVER', 'III', 75, null], ['S2024 split 2', 'SILVER', 'III', 78, null], ['S2024 split 3', 'GOLD', 'III', 50, null], ['S2025', 'EMERALD', 'IV', 0, null]] },
+  Kruci: { src: 'op.gg, 4. 12. 2026', peakNow: ['DIAMOND', 'III', 48], seasons: [['S2023 split 2', 'GOLD', 'IV', 0, null], ['S2024 split 1', 'PLATINUM', 'IV', 64, null], ['S2024 split 2', 'PLATINUM', 'III', 62, null], ['S2024 split 3', 'GOLD', 'II', 83, null], ['S2025', 'EMERALD', 'IV', 0, null]] }
 };
 function journeyHtml() {
   const d = window.tcData?.(); if (!d) return '';
@@ -856,17 +857,24 @@ function journeyHtml() {
   const col = { IRON: '#6b6b6b', BRONZE: '#a0623a', SILVER: '#9aa4ad', GOLD: '#e0a91b', PLATINUM: '#2fb39b', EMERALD: '#22a447', DIAMOND: '#5b7cfa', MASTER: '#a64bd6' };
   return `<div class="journey"><h4 class="h4">🗺 NAŠE CESTA (všechny sezóny)</h4><div class="jgrid">${(d.players || []).map(p => {
     const J = JOURNEY[p.gameName] || { seasons: [] };
-    const pts = J.seasons.map(([s, t, r, lp]) => ({ s, t, r, lp, i: ix(t, r, lp) }));
-    if (p.solo) pts.push({ s: 'teď (S2026)', t: p.solo.tier, r: p.solo.rank, lp: p.solo.leaguePoints, i: ix(p.solo.tier, p.solo.rank, p.solo.leaguePoints), now: true });
+    const pk = a => (a ? { t: a[0], r: a[1], lp: a[2], i: ix(a[0], a[1], a[2]) } : null);
+    const pts = J.seasons.map(([s, t, r, lp, peak]) => ({ s, t, r, lp, i: ix(t, r, lp), peak: pk(peak) }));
+    if (p.solo) {
+      // peak letošní sezóny: op.gg „top tier“ nebo nejvyšší LP, které zapsal tracker (co je víc)
+      const TS = Date.UTC(2026, 0, 8), log = (p.lp || []).filter(x => x.t >= TS && TT.includes(x.tier)).map(x => ({ t: x.tier, r: x.rank, lp: x.lp, i: ix(x.tier, x.rank, x.lp) }));
+      let peak = pk(J.peakNow); for (const x of log) if (!peak || x.i > peak.i) peak = x;
+      const cur = { s: 'teď (S2026)', t: p.solo.tier, r: p.solo.rank, lp: p.solo.leaguePoints, i: ix(p.solo.tier, p.solo.rank, p.solo.leaguePoints), now: true };
+      if (!peak || peak.i < cur.i) peak = { ...cur }; cur.peak = peak; pts.push(cur);
+    }
     if (!pts.length) return '';
-    const W = 520, H = 170, mn = Math.max(0, Math.floor(Math.min(...pts.map(x => x.i)) / 4) * 4), mx = Math.min(32, Math.ceil((Math.max(...pts.map(x => x.i)) + 0.01) / 4) * 4);
+    const allI = pts.flatMap(x => [x.i, x.peak?.i].filter(v => v != null)), W = 520, H = 170, mn = Math.max(0, Math.floor(Math.min(...allI) / 4) * 4), mx = Math.min(32, Math.ceil((Math.max(...allI) + 0.01) / 4) * 4);
     const X = i => 30 + (pts.length === 1 ? W / 2 : (i / (pts.length - 1)) * (W - 60)), Y = v => H - 22 - ((v - mn) / Math.max(1, mx - mn)) * (H - 44);
     const bands = []; for (let t = mn; t < mx; t += 4) bands.push(`<rect x="0" y="${Y(t + 4)}" width="${W}" height="${Y(t) - Y(t + 4)}" fill="${col[TT[t / 4]]}22"/><text x="4" y="${Y(t + 4) + 14}" font-size="12" fill="${col[TT[t / 4]]}">${TT[t / 4]}</text>`);
-    const best = pts.reduce((a, b) => (b.i > a.i ? b : a)), first = pts[0], jump = Math.round((pts[pts.length - 1].i - first.i) * 10) / 10;
+    const best = pts.map(x => (x.peak && x.peak.i > x.i ? { ...x.peak, s: x.s } : x)).reduce((a, b) => (b.i > a.i ? b : a)), first = pts[0], jump = Math.round((pts[pts.length - 1].i - first.i) * 10) / 10;
     return `<div class="jcard"><h3>${esc(nick(p.gameName))}</h3>
       <svg viewBox="0 0 ${W} ${H}" class="jsvg">${bands.join('')}<polyline points="${pts.map((x, i) => `${X(i)},${Y(x.i)}`).join(' ')}" fill="none" stroke="#1a1110" stroke-width="3"/>
-      ${pts.map((x, i) => `<circle cx="${X(i)}" cy="${Y(x.i)}" r="${x.now ? 8 : 6}" fill="${col[x.t] || '#888'}" stroke="#1a1110" stroke-width="2" data-tip="${esc(x.s + ': ' + x.t + ' ' + (x.r || '') + ' ' + x.lp + ' LP')}"/><text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b5a4e">${esc(x.s.replace('split ', 'S').replace('teď (S2026)', 'teď'))}</text>`).join('')}</svg>
-      <p class="small">${pts.length > 1 ? `Od ${esc(first.s)} (${first.t[0] + first.t.slice(1).toLowerCase()} ${first.r}) ${esc(nick(p.gameName))} ${jump >= 0 ? 'vyšplhal' : 'spadl'} o <b>${Math.abs(jump).toFixed(1)} divizí</b>. Maximum: <b>${best.t[0] + best.t.slice(1).toLowerCase()} ${best.r}</b> (${esc(best.s)}).` : ''}${J.src ? ` <span class="muted">Minulé sezóny: ${esc(J.src)}.</span>` : ' <span class="muted">Minulé sezóny se mi z op.gg pro tenhle účet stáhnout nepodařilo. Pošli mi je a doplním.</span>'}</p></div>`;
+      ${pts.map((x, i) => (x.peak && x.peak.i > x.i + 0.05 ? `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(x.i)}" y2="${Y(x.peak.i)}" stroke="#1a1110" stroke-dasharray="3 3"/><path d="M${X(i)} ${Y(x.peak.i) - 9} l7 9 -7 9 -7 -9z" fill="${col[x.peak.t] || '#888'}" stroke="#1a1110" stroke-width="2" data-tip="${esc('Peak ' + x.s + ': ' + x.peak.t + ' ' + (x.peak.r || '') + ' ' + x.peak.lp + ' LP')}"/>` : '')).join('')}${pts.map((x, i) => `<circle cx="${X(i)}" cy="${Y(x.i)}" r="${x.now ? 8 : 6}" fill="${col[x.t] || '#888'}" stroke="#1a1110" stroke-width="2" data-tip="${esc((x.now ? 'Teď: ' : 'Konec ' + x.s + ': ') + x.t + ' ' + (x.r || '') + ' ' + x.lp + ' LP')}"/><text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b5a4e">${esc(x.s.replace('split ', 'S').replace('teď (S2026)', 'teď'))}</text>`).join('')}</svg>
+      <p class="small">${pts.length > 1 ? `Od ${esc(first.s)} (${first.t[0] + first.t.slice(1).toLowerCase()} ${first.r}) ${esc(nick(p.gameName))} ${jump >= 0 ? 'vyšplhal' : 'spadl'} o <b>${Math.abs(jump).toFixed(1)} divizí</b>. Nejvýš: <b>${best.t[0] + best.t.slice(1).toLowerCase()} ${best.r} ${best.lp} LP</b> (${esc(best.s)}). ● = konec sezóny, ◆ = peak.` : ''}${J.src ? ` <span class="muted">Zdroj: ${esc(J.src)}. Peaky minulých sezón op.gg neukazuje, letošní peak je z op.gg a z LP, které zapsal tracker.</span>` : ' <span class="muted">Minulé sezóny se mi z op.gg pro tenhle účet stáhnout nepodařilo. Pošli mi je a doplním.</span>'}</p></div>`;
   }).join('')}</div></div>`;
 }
 let journeySig = '';
