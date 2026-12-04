@@ -490,17 +490,25 @@ function deathSummary(deaths, lang) {
   return out;
 }
 const CN = c => ({ MonkeyKing: 'Wukong', Kaisa: "Kai'Sa", KogMaw: "Kog'Maw", RekSai: "Rek'Sai", Khazix: "Kha'Zix", Velkoz: "Vel'Koz", Chogath: "Cho'Gath", Belveth: "Bel'Veth", KSante: "K'Sante", DrMundo: 'Dr. Mundo', JarvanIV: 'Jarvan IV', MissFortune: 'Miss Fortune', TwistedFate: 'Twisted Fate', XinZhao: 'Xin Zhao', LeeSin: 'Lee Sin', MasterYi: 'Master Yi', AurelionSol: 'Aurelion Sol', TahmKench: 'Tahm Kench', Leblanc: 'LeBlanc', Nunu: 'Nunu & Willump' })[c] || c;
-function genIngame(g, o, lang, angry, deaths = []) {
-  const ev = evidence(g, o), top = [...deaths].sort((a, b) => b.sus - a.sus).slice(0, 4).sort((a, b) => a.t - b.t);
-  const sum = deathSummary(deaths, lang).slice(0, 2);
-  const list = [...sum, ...(top.length ? [(lang === 'en' ? 'deaths at ' : 'smrti v ') + top.map(d => deathLine(d, lang)).join('; ')] : (lang === 'en' ? ev.en : ev.cz).slice(0, 2))].join(', ');
-  const who = `${CN(o.champion)} (${o.name}${o.tag ? '#' + o.tag : ''})`;
-  if (lang === 'en') return angry
-    ? `${who} ran it down: ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Zero effort${o.mine ? ', ruined the game for 4 people' : ''}. Please review the replay.`
-    : `${who} ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Looked like intentional feeding / no effort. Please review.`;
-  return angry
-    ? `${who} to celou hru zabil: ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Nulová snaha${o.mine ? ', hru zničil čtyřem lidem' : ''}. Prosím projděte replay.`
-    : `${who} ${o.k}/${o.d}/${o.a}${list ? ', ' + list : ''}. Vypadá to na úmyslný feed / nulovou snahu. Prosím o kontrolu.`;
+// Report ve hře: několik verzí od nejpodrobnější po nejkratší, vybere se nejdelší, která se vejde do limitu.
+function genIngame(g, o, lang, angry, deaths = [], limit = 150) {
+  const en = lang === 'en', ev = evidence(g, o), top = [...deaths].sort((a, b) => b.sus - a.sus).slice(0, 4).sort((a, b) => a.t - b.t);
+  const sum = deathSummary(deaths, lang).map(x => x.replace(/ \(.*\)$/, ''));
+  const facts = sum.length ? sum : (en ? ev.en : ev.cz);
+  const times = top.length ? (en ? 'deaths ' : 'smrti ') + top.map(d => d.time).join(', ') : '';
+  const who = `${CN(o.champion)} ${o.k}/${o.d}/${o.a}`, whoFull = `${CN(o.champion)} (${o.name}${o.tag ? '#' + o.tag : ''}) ${o.k}/${o.d}/${o.a}`;
+  const end = en ? (angry ? ['Ran it down, zero effort. Check replay.', 'Inting, check replay.', 'Inting.'] : ['Looks like intentional feeding. Please review.', 'Intentional feeding?', 'Feeding.'])
+    : (angry ? ['Úmyslně to zabil, nulová snaha. Projděte replay.', 'Úmyslný feed, projděte replay.', 'Feed.'] : ['Vypadá to na úmyslný feed. Prosím o kontrolu.', 'Úmyslný feed?', 'Feed.']);
+  const J = (...xs) => xs.filter(Boolean).join(', ');
+  const variants = [
+    J(whoFull, ...facts.slice(0, 2), times) + '. ' + end[0],
+    J(who, ...facts.slice(0, 2), times) + '. ' + end[0],
+    J(who, facts[0], times) + '. ' + end[1],
+    J(who, times) + '. ' + end[1],
+    J(who, facts[0]) + '. ' + end[1],
+    who + '. ' + end[2]
+  ].map(x => x.replace(/\.\./g, '.').replace(/\s+/g, ' ').trim());
+  return variants.find(v => v.length <= limit) || variants[variants.length - 1].slice(0, limit);
 }
 function genTicket(g, o, lang, angry, deaths = []) {
   const ev = evidence(g, o), list = [...deathSummary(deaths, lang), ...(lang === 'en' ? ev.en : ev.cz).filter(x => !(deaths.length && /do 15|before 15|smrtí za|deaths in/.test(x)))], who = `${o.name}${o.tag ? '#' + o.tag : ''}`;
@@ -549,7 +557,7 @@ function genDiscord(f, scope, gameId) {
 function openReport2(scope = 'week', gameId) {
   const f = window.tcData?.(); if (!f) return;
   const games = f.games.filter(g => !g.remake);
-  let st = { tab: 'discord', scope: gameId ? 'game' : scope, game: gameId || games.find(g => !g.win)?.gameId || games[0]?.gameId, target: null, lang: 'cs', angry: false };
+  let st = { tab: 'discord', scope: gameId ? 'game' : scope, game: gameId || games.find(g => !g.win)?.gameId || games[0]?.gameId, target: null, lang: 'cs', angry: false, limit: +(localStorage.getItem('tc-replim') || 150) };
   const M = $('modal'); $('modalTitle').textContent = '📋 REPORTY'; M.classList.add('open');
   const draw = () => {
     const g = f.games.find(x => x.gameId === st.game);
@@ -558,7 +566,7 @@ function openReport2(scope = 'week', gameId) {
     const o = others.find(x => x.name === st.target);
     const dk = g && o ? g.gameId + '|' + o.name : null, deaths = dk ? deathCache[dk] : null;
     if (st.tab !== 'discord' && g && o && !deaths) deathDetails(g, o).then(draw).catch(() => { deathCache[dk] = []; draw(); });
-    const txt = st.tab === 'discord' ? genDiscord(f, st.scope, st.game) : !g || !o ? 'Vyber hru a hráče.' : !deaths ? 'Načítám časy smrtí z timeline…' : st.tab === 'ingame' ? genIngame(g, o, st.lang, st.angry, deaths) : genTicket(g, o, st.lang, st.angry, deaths);
+    const txt = st.tab === 'discord' ? genDiscord(f, st.scope, st.game) : !g || !o ? 'Vyber hru a hráče.' : !deaths ? 'Načítám časy smrtí z timeline…' : st.tab === 'ingame' ? genIngame(g, o, st.lang, st.angry, deaths, st.limit) : genTicket(g, o, st.lang, st.angry, deaths);
     const tabs = [['discord', '💬 Discord'], ['ingame', '🚨 Do reportu ve hře'], ['ticket', '🎫 Ticket na Riot']];
     const gameSel = `<select id="rgGame">${games.slice(0, 40).map(x => `<option value="${esc(x.gameId)}" ${x.gameId === st.game ? 'selected' : ''}>${x.win ? 'W' : 'L'} · ${fmtDate(x.gameCreation)} · ${esc(x.players.map(p => p.champion).join('+'))}</option>`).join('')}</select>`;
     $('modalBody').innerHTML = `<div class="rep">
@@ -568,15 +576,16 @@ function openReport2(scope = 'week', gameId) {
         ${st.tab !== 'discord' || st.scope === 'game' ? `<label>Hra ${gameSel}</label>` : ''}
         ${st.tab !== 'discord' ? `<label>Hráč <select id="rgTarget">${others.map(x => `<option value="${esc(x.name)}" ${x.name === st.target ? 'selected' : ''}>${x.mine ? '🟢' : '🔴'} ${esc(x.champion)} · ${esc(x.name)} · ${x.k}/${x.d}/${x.a}</option>`).join('')}</select></label>
         <label>Jazyk <select id="rgLang"><option value="cs" ${st.lang === 'cs' ? 'selected' : ''}>Čeština</option><option value="en" ${st.lang === 'en' ? 'selected' : ''}>English</option></select></label>
+        ${st.tab === 'ingame' ? `<label>Max. délka <select id="rgLim">${[100, 150, 200, 300].map(n => `<option value="${n}" ${st.limit === n ? 'selected' : ''}>${n} znaků</option>`).join('')}</select></label>` : ''}
         <label>Tón <select id="rgTone"><option value="0" ${!st.angry ? 'selected' : ''}>Věcný</option><option value="1" ${st.angry ? 'selected' : ''}>Naštvaný 😤</option></select></label>` : ''}
       </div>
-      <textarea id="repText" readonly style="height:${st.tab === 'ticket' ? 230 : 120}px">${esc(txt)}</textarea>
-      <div class="gactions"><button class="btn" id="repCopy">📋 KOPÍROVAT</button>${st.tab === 'ticket' ? '<a class="btn pink" target="_blank" rel="noopener" href="https://support-leagueoflegends.riotgames.com/hc/cs/requests/new">🎫 OTEVŘÍT RIOT SUPPORT</a>' : ''}<span class="muted small">${txt.length} znaků${st.tab === 'ingame' && txt.length > 250 ? ' · v reportu ve hře je místa málo, zkrať to' : ''}</span></div>
+      <textarea id="repText" readonly style="height:${st.tab === 'ticket' ? 230 : st.tab === 'ingame' ? 70 : 120}px">${esc(txt)}</textarea>
+      <div class="gactions"><button class="btn" id="repCopy">📋 KOPÍROVAT</button>${st.tab === 'ticket' ? '<a class="btn pink" target="_blank" rel="noopener" href="https://support-leagueoflegends.riotgames.com/hc/cs/requests/new">🎫 OTEVŘÍT RIOT SUPPORT</a>' : ''}<span class="muted small">${txt.length} znaků${st.tab === 'ingame' ? ` / ${st.limit} · když se to nevejde, zmenši max. délku` : ''}</span></div>
       ${st.tab !== 'discord' ? '<p class="muted small">Text je jen ze statistik hry. Chat ani úmysl tracker nevidí, tak nic nepřidávej, co se nestalo. Report s urážkami nebo vymyšlenými věcmi umí zabanovat i tebe.</p>' : ''}
     </div>`;
     $('modalBody').querySelectorAll('[data-rt]').forEach(b => (b.onclick = () => { st.tab = b.dataset.rt; draw(); }));
     const on = (id, fn) => { const el = $(id); if (el) el.onchange = () => { fn(el.value); draw(); }; };
-    on('rgScope', v => (st.scope = v)); on('rgGame', v => { st.game = v; st.target = null; }); on('rgTarget', v => (st.target = v)); on('rgLang', v => (st.lang = v)); on('rgTone', v => (st.angry = v === '1'));
+    on('rgScope', v => (st.scope = v)); on('rgGame', v => { st.game = v; st.target = null; }); on('rgTarget', v => (st.target = v)); on('rgLang', v => (st.lang = v)); on('rgTone', v => (st.angry = v === '1')); on('rgLim', v => { st.limit = +v; try { localStorage.setItem('tc-replim', v); } catch {} });
     $('repCopy').onclick = async () => { try { await navigator.clipboard.writeText($('repText').value); $('repCopy').textContent = '✅ ZKOPÍROVÁNO'; } catch { $('repText').select(); document.execCommand('copy'); } };
   };
   draw();
