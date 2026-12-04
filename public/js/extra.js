@@ -253,7 +253,7 @@ function evalGraph(g, c) {
   const col = { brilliant: '#1baca6', great: '#5c8bb0', best: '#81b64c', miss: '#ff7769', mistake: '#e58f2a', blunder: '#ca3431' };
   const marks = c.players.flatMap((r, pi) => r.moves.filter(m => col[m.kind]).map(m => {
     const x = (m.t / 60000 / n) * W, v = evAt(gold, m.t) ?? 0;
-    return `<circle cx="${Math.min(W - 4, x).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${m.kind === 'brilliant' || m.kind === 'blunder' ? 6 : 4.5}" fill="${col[m.kind]}" stroke="#000" stroke-width="1.5" data-tip="${esc(nick(r.name) + ' · ' + m.time + ' · ' + GRADES[m.kind].sym + ' ' + m.title + ' · eval ' + evTxt(v))}"/>`;
+    return `<circle onclick="jumpMove('${esc(g.gameId)}','${esc(r.name)}',${m.t})" cx="${Math.min(W - 4, x).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="${m.kind === 'brilliant' || m.kind === 'blunder' ? 6 : 4.5}" fill="${col[m.kind]}" stroke="#000" stroke-width="1.5" data-tip="${esc(nick(r.name) + ' · ' + m.time + ' · ' + GRADES[m.kind].sym + ' ' + m.title + ' · eval ' + evTxt(v))}"/>`;
   })).join('');
   const ticks = [10, 20, 30, 40].filter(t => t < n).map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="0" y2="${H}" stroke="#ffffff22"/><text x="${X(t) + 3}" y="${H - 4}" fill="#888" font-size="11">${t}'</text>`).join('');
   return `<div class="evalbox"><div class="evalhead"><b>📈 GRAF HODNOCENÍ</b><span class="muted">bílá = vaše výhoda, tmavá = jejich · 1 pěšec = 1000 goldu · tečky jsou tahy, najeď na ně</span></div>
@@ -282,12 +282,12 @@ export function coachHtml(g) {
   const gold = g.story?.gold;
   const cards = c.players.map(r => {
     const cnt = Object.entries(GRADES).map(([k, v]) => `<div class="cnt" data-tip="${esc(v.sym + ' ' + v.label + ': ' + GRADE_DESC[k] + ' (velké číslo ty, malé lane soupeř)')}">${badge(k)}<b>${r.counts[k]}</b>${r.opp ? `<small>${r.opp.counts[k]}</small>` : ''}</div>`).join('');
-    const moves = r.moves.filter(m => m.kind !== 'good' || r.moves.length < 25).map(m => `<div class="move ${m.kind}"><span class="t">${m.time}</span>${badge(m.kind, m)}<div><b>${esc(m.title)}</b>${(e => (e ? ` <i class="ev ${e.d >= 0 ? 'up' : 'dn'}" data-tip="Hodnocení (gold diff týmu, 1000 g = 1 pěšec) minutu před tahem a minutu po něm">${evTxt(e.a)} → ${evTxt(e.b)}</i>` : ''))(moveEval(gold, m))}<p>${esc(m.comment)}</p>${m.better ? `<p class="better">💡 Lepší tah: ${esc(m.better)}</p>` : ''}</div></div>`).join('');
+    const moves = r.moves.filter(m => m.kind !== 'good' || r.moves.length < 25).map(m => `<div class="move ${m.kind}" data-t="${m.t}" data-who="${esc(r.name)}"><span class="t">${m.time}</span>${badge(m.kind, m)}<div><b>${esc(m.title)}</b>${(e => (e ? ` <i class="ev ${e.d >= 0 ? 'up' : 'dn'}" data-tip="Hodnocení (gold diff týmu, 1000 g = 1 pěšec) minutu před tahem a minutu po něm">${evTxt(e.a)} → ${evTxt(e.b)}</i>` : ''))(moveEval(gold, m))}<p>${esc(m.comment)}</p>${m.better ? `<p class="better">💡 Lepší tah: ${esc(m.better)}</p>` : ''}</div></div>`).join('');
     const accCls = a => (a >= 85 ? 'a-hi' : a >= 70 ? 'a-mid' : a >= 50 ? 'a-low' : 'a-bad');
     const R = tcRating(g, r.name), RO = r.opp ? tcRating(g, r.opp.name, r.name) : null;
     const top = [...r.moves].filter(m => GRADES[m.kind].score >= 88).sort((a, b) => GRADES[b.kind].score - GRADES[a.kind].score).slice(0, 3);
     const low = [...r.moves].filter(m => GRADES[m.kind].score < 50).sort((a, b) => GRADES[a.kind].score - GRADES[b.kind].score || (moveEval(gold, a)?.d ?? 0) - (moveEval(gold, b)?.d ?? 0)).slice(0, 3);
-    const mini = m => `<div class="mini">${badge(m.kind, m)}<span class="t">${m.time}</span><b>${esc(m.title)}</b>${(e => (e ? `<i class="${e.d >= 0 ? 'up' : 'dn'}">${evTxt(e.a)} → ${evTxt(e.b)}</i>` : ''))(moveEval(gold, m))}</div>`;
+    const mini = m => `<div class="mini" style="cursor:pointer" onclick="jumpMove('${esc(g.gameId)}','${esc(r.name)}',${m.t})">${badge(m.kind, m)}<span class="t">${m.time}</span><b>${esc(m.title)}</b>${(e => (e ? `<i class="${e.d >= 0 ? 'up' : 'dn'}">${evTxt(e.a)} → ${evTxt(e.b)}</i>` : ''))(moveEval(gold, m))}</div>`;
     return `<div class="ccard">
       <div class="ratingrow">${ratingCard(R, nick(r.name))}${ratingCard(RO, r.opp ? r.opp.champion + ' (soupeř)' : '')}<button class="btn small sharebtn" onclick="tcCard('${esc(g.gameId)}','${esc(r.name)}')" data-tip="Vyrobí obrázek s hodnocením hry ke sdílení do chatu">🖼 KARTA</button></div>
       ${top.length || low.length ? `<div class="topmoves">${top.length ? `<div><h5>✨ NEJLEPŠÍ TAHY</h5>${top.map(mini).join('')}</div>` : ''}${low.length ? `<div><h5>💀 NEJHORŠÍ TAHY</h5>${low.map(mini).join('')}</div>` : ''}</div>` : ''}
@@ -603,7 +603,7 @@ export function renderChess() {
   if (sig === chessSig) return; chessSig = sig;
   if (!games.length) { el.innerHTML = '<div class="empty">Coach rozbory se teprve načítají z timeline… ♟️</div>'; return; }
   const names = (d.players || []).map(p => p.gameName);
-  const jump = (g, txt) => `<a href="#" onclick="jumpGame('${esc(g.gameId)}');return false" data-tip="Otevřít rozbor hry">${txt}</a>`;
+  const jump = (g, txt, m, who) => `<a href="#" onclick="${m ? `jumpMove('${esc(g.gameId)}','${esc(who || '')}',${m.t})` : `jumpGame('${esc(g.gameId)}')`};return false" data-tip="${m ? 'Otevřít hru a skočit přímo na tenhle tah' : 'Otevřít rozbor hry'}">${txt}</a>`;
   const cards = names.map(n => {
     const rows = games.map(g => ({ g, c: g.story.coach.players.find(x => x.name === n), R: tcRating(g, n) })).filter(x => x.c);
     if (!rows.length) return '';
@@ -636,8 +636,8 @@ export function renderChess() {
         ${best?.R ? `<div><span>👑 Nejlepší hra</span><b>${jump(best.g, esc(best.c.champion + ' · ' + best.R.rank))}</b></div>` : ''}
         ${worst?.R && worst !== best ? `<div><span>🪦 Nejhorší hra</span><b>${jump(worst.g, esc(worst.c.champion + ' · ' + worst.R.rank))}</b></div>` : ''}
       </div>
-      ${brill ? `<div class="chl good">${badge(brill.kind, brill)} <b>Tah týdne:</b> ${jump(brill.g, esc(brill.time + ' ' + brill.title))} <span class="muted">(${esc(brill.g.players.find(p => p.name === n)?.champion || '')})</span><p>${esc(brill.comment)}</p></div>` : ''}
-      ${blun ? `<div class="chl bad">${badge(blun.kind, blun)} <b>Hrubka týdne:</b> ${jump(blun.g, esc(blun.time + ' ' + blun.title))}<p>${esc(blun.comment)}${blun.better ? ' 💡 ' + esc(blun.better) : ''}</p></div>` : ''}
+      ${brill ? `<div class="chl good">${badge(brill.kind, brill)} <b>Tah týdne:</b> ${jump(brill.g, esc(brill.time + ' ' + brill.title), brill, n)} <span class="muted">(${esc(brill.g.players.find(p => p.name === n)?.champion || '')})</span><p>${esc(brill.comment)}</p></div>` : ''}
+      ${blun ? `<div class="chl bad">${badge(blun.kind, blun)} <b>Hrubka týdne:</b> ${jump(blun.g, esc(blun.time + ' ' + blun.title), blun, n)}<p>${esc(blun.comment)}${blun.better ? ' 💡 ' + esc(blun.better) : ''}</p></div>` : ''}
       ${topErr.length ? `<div class="chl"><b>🔁 Opakované chyby:</b> ${topErr.map(([k, v]) => `${esc(k)} <b>${v}×</b>`).join(' · ')}</div>` : ''}
     </div>`;
   }).join('');
@@ -963,7 +963,7 @@ const SIDE_GEN2 = [
   () => { const { d } = sideData(); const p = (d.players || []).find(x => x.solo); if (!p) return null; const lp = (p.solo.wins + p.solo.losses); return { h: '🧮 MATIKA', c: 'cyan', b: `${nick(p.gameName)}: ${p.solo.wins}W ${p.solo.losses}L = <b>${Math.round(p.solo.wins / Math.max(1, lp) * 1000) / 10} %</b> winrate. Kdybyste hráli jen výhry, byli byste o ${p.solo.losses} her dál. Geniální, ne?` }; },
   () => ({ h: '🎲 VĚŠTBA', c: '', b: `Dnešní hra: ${pickR(['výhra', 'prohra', 'remake', 'FF15', 'výhra po throwu enemy', 'prohra po throwu vašem'])}. Šťastný champion: <b>${pickR(['Kai\'Sa', 'Amumu', 'Nautilus', 'Malphite', 'Darius', 'Teemo (ne)'])}</b>. Šťastné číslo: ${Math.floor(Math.random() * 18) + 1} (tolik smrtí).` }),
   () => ({ h: '📣 OZNÁMENÍ RIOTU', c: 'pink', b: pickR(['Patch 99.1: Kai\'Sa W teď trefuje sama. Jen pro Majmiho.', 'Nový item: <b>Mozek</b>. 3000 goldu. Zatím ho nikdo nekoupil.', 'Opravili jsme bug, kdy jungler chodil na bot. (Nikdy se nestal.)', 'Chat se vypíná pro vaše vlastní dobro.']) }),
-  () => { const g = randGame(); if (!g?.story?.coach) return null; const c = g.story.coach.players[0], m = [...c.moves].sort((a, b) => (GRADES[b.kind]?.score || 0) - (GRADES[a.kind]?.score || 0))[0]; return m ? { h: '♟ TAH Z ARCHIVU', c: 'cyan', b: `${nick(c.name)} v ${m.time}: <b>${esc(m.title)}</b> ${GRADES[m.kind]?.sym || ''}. ${pickR(['Chess.com by tleskal.', 'Magnus Carlsen by kývl hlavou.', 'Kdo by to byl řekl.'])}`, click: g.gameId } : null; },
+  () => { const g = randGame(); if (!g?.story?.coach) return null; const c = g.story.coach.players[0], m = [...c.moves].sort((a, b) => (GRADES[b.kind]?.score || 0) - (GRADES[a.kind]?.score || 0))[0]; return m ? { h: '♟ TAH Z ARCHIVU', c: 'cyan', b: `${nick(c.name)} v ${m.time}: <b>${esc(m.title)}</b> ${GRADES[m.kind]?.sym || ''}. ${pickR(['Chess.com by tleskal.', 'Magnus Carlsen by kývl hlavou.', 'Kdo by to byl řekl.'])}`, move: [g.gameId, c.name, m.t] } : null; },
   () => ({ h: '🍻 HOSPODA U NEXUSU', c: '', b: `Dnešní nabídka: ${pickR(['Pivo „Bot Gap“ 12°', 'Kofola „Feed“', 'Rum „Remake“', 'Limonáda „Yuumi“ (nic nedělá)'])} za ${Math.floor(Math.random() * 60) + 20} Kč. Platí se LP.` })
 ];
 SIDE_GEN.push(...SIDE_GEN2);
@@ -983,6 +983,7 @@ function makeSideBox(i, recent) {
   el.classList.add('sbox');
   el.innerHTML = `<div class="shead ${it.c}"><span>${it.h}</span></div><div class="sbody">${it.b}</div>`;
   if (it.click) { el.style.cursor = 'pointer'; el.onclick = () => window.jumpGame?.(it.click); }
+  if (it.move) { el.style.cursor = 'pointer'; el.onclick = () => window.jumpMove?.(...it.move); }
   return el;
 }
 function initSideFill() {
@@ -1001,14 +1002,57 @@ function initSideFill() {
   addEventListener('resize', fill); setTimeout(fill, 2000);
 }
 
+// ---------------------------------------------------------------- skok na konkrétní tah v rozboru hry
+window.jumpMove = (gid, who, t) => {
+  window.jumpGame?.(gid);
+  let n = 0; const iv = setInterval(() => {
+    const g = document.getElementById('g-' + gid), el = g && [...g.querySelectorAll('.move')].find(x => x.dataset.t == String(t) && (!who || x.dataset.who === who));
+    if (el || ++n > 40) { clearInterval(iv); if (!el) return; const det = el.closest('details'); det && (det.open = true); el.scrollIntoView({ behavior: 'auto', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+  }, 100);
+};
+
+// ---------------------------------------------------------------- sbalitelné sekce (stav si web pamatuje)
+const COLL_KEY = 'tc-collapsed';
+const collGet = () => { try { return new Set(JSON.parse(localStorage.getItem(COLL_KEY) || '[]')); } catch { return new Set(); } };
+const collSet = s => { try { localStorage.setItem(COLL_KEY, JSON.stringify([...s])); } catch {} };
+function setColl(sec, on) { sec.classList.toggle('collapsed', on); const b = sec.querySelector('.collbtn'); if (b) { b.textContent = on ? '▸ ROZBALIT' : '▾ SBALIT'; b.setAttribute('aria-expanded', String(!on)); } }
+function initCollapsibles() {
+  const st = collGet();
+  document.querySelectorAll('section.sec').forEach(sec => {
+    if (sec.id === 'livesec' || sec.querySelector('.collbtn')) return;
+    const head = sec.querySelector('.sechead'); if (!head) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small collbtn'; b.dataset.tip = 'Sbalit nebo rozbalit sekci. Web si to zapamatuje.';
+    b.onclick = e => { e.stopPropagation(); const s = collGet(), on = !sec.classList.contains('collapsed'); on ? s.add(sec.id) : s.delete(sec.id); collSet(s); setColl(sec, on); };
+    head.append(b); setColl(sec, st.has(sec.id));
+  });
+}
+window.tcOpenSection = id => { const sec = document.getElementById(id); if (sec?.classList.contains('collapsed')) { const s = collGet(); s.delete(id); collSet(s); setColl(sec, false); } };
+
+// ---------------------------------------------------------------- rychlá navigace: okamžitý skok, klávesy 1–9/0, [ ] a T
+function initFastNav() {
+  const links = [...document.querySelectorAll('#nav a[href^="#"]')];
+  links.forEach((a, i) => { if (i < 10) { a.dataset.key = String((i + 1) % 10); a.title = `Klávesa ${(i + 1) % 10}`; } });
+  const go = id => { if (!id) return; window.tcOpenSection(id); const el = document.getElementById(id); el && el.scrollIntoView({ behavior: 'auto', block: 'start' }); history.replaceState(null, '', '#' + id); };
+  document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a || !a.closest('#nav, #mnav, #msheet')) return; const id = a.getAttribute('href').slice(1); if (!id) return; e.preventDefault(); go(id); }, true);
+  const secs = () => [...document.querySelectorAll('section.sec, #hraci')].filter(s => s.offsetParent !== null);
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.getElementById('modal')?.classList.contains('open')) return;
+    if (/^[0-9]$/.test(e.key)) { const a = links.find(x => x.dataset.key === e.key); if (a) { e.preventDefault(); go(a.getAttribute('href').slice(1)); } }
+    else if (e.key === ']' || e.key === '[') { const ss = secs(), y = 80; let i = ss.findIndex(s => s.getBoundingClientRect().top > y + 5); if (i < 0) i = ss.length; const tgt = e.key === ']' ? ss[i] : ss[Math.max(0, i - 2)]; tgt && go(tgt.id); }
+    else if (e.key === 't' || e.key === 'T') scrollTo({ top: 0, behavior: 'auto' });
+  });
+}
+
 export function initExtra() {
   window.openReport = openReport2;
   initMobileNav();
   initSideFill();
   initPlaylists();
+  initCollapsibles();
+  initFastNav();
   setInterval(renderJourney, 3000); setTimeout(renderJourney, 1500);
   setInterval(() => { renderChess(); renderBrain(); }, 2500); setTimeout(() => { renderChess(); renderBrain(); }, 800);
-  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st19/')).forEach(r => c.delete(r)))); } catch {}
+  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st20/')).forEach(r => c.delete(r)))); } catch {}
   initTips();
   if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
   document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });

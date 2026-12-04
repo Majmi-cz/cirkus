@@ -91,6 +91,19 @@ export function analyzeCoach(match, timeline, duoPuuids) {
         const traded = kills.filter(x => x !== e && Math.abs(x.timestamp - t) <= 12000 && P[x.victimId]?.teamId !== team && P[x.killerId]?.teamId === team && (!pos || !x.position || Math.hypot(x.position.x - pos.x, x.position.y - pos.y) < 2500));
         const gained = Math.round(traded.reduce((a, x) => a + goldOf(x) * imp(x.victimId), 0));
         const carryKill = traded.find(x => imp(x.victimId) === 1.6);
+        // objektiv padl, když jsi byl mrtvý: byla to výměna objektivů nebo split push? Pak to není chyba.
+        if (ow) {
+          const T0 = ow.o.timestamp, near60 = x => Math.abs(x.timestamp - T0) <= 60000;
+          const val = o2 => (o2.monsterSubType === 'ELDER_DRAGON' ? 3 : o2.monsterType === 'BARON_NASHOR' ? 2.5 : o2.monsterType === 'ATAKHAN' ? 1.5 : o2.monsterType === 'RIFTHERALD' ? 0.8 : 1);
+          const ourObjs = epic.filter(o2 => near60(o2) && (o2.killerTeamId ?? P[o2.killerId]?.teamId) === team && o2.monsterType !== 'HORDE');
+          const ourBld = builds.filter(b => near60(b) && b.teamId !== team && (b.buildingType === 'TOWER_BUILDING' || b.buildingType === 'INHIBITOR_BUILDING'));
+          const tradeVal = ourObjs.reduce((a, o2) => a + val(o2), 0) + ourBld.reduce((a, b) => a + (b.buildingType === 'INHIBITOR_BUILDING' ? 1.5 : 1), 0);
+          const what = [...ourObjs.map(monName), ...ourBld.map(b => (b.buildingType === 'INHIBITOR_BUILDING' ? 'inhibitor' : 'věž'))].join(', ');
+          const pit = ow.o.monsterType === 'BARON_NASHOR' ? BARON : DRAGON, dPit = pos ? dist(pos, pit) : 0;
+          const drew = nInv >= 2 && dPit > 5000, myBld = ourBld.some(b => b.killerId === id || (b.assistingParticipantIds || []).includes(id));
+          if (tradeVal >= val(ow.o)) { add(t, myBld || drew ? 'best' : 'good', `VÝMĚNA OBJEKTIVŮ (${monName(ow.o)} za ${what})`, `Umřel jsi a soupeř vzal ${monName(ow.o)}, ale tým mezitím vzal ${what}. To je výměna objektivů, ne chyba.`); continue; }
+          if (drew || (dPit > 5000 && myBld)) { add(t, tradeVal > 0 || drew ? 'good' : 'inaccuracy', `SPLIT PUSH (${monName(ow.o)} pro ně)`, `Byl jsi ${(dPit / 1000).toFixed(1)}k od pitu${drew ? ` a stáhl jsi na sebe ${nInv} lidi` : ''}${myBld ? ', vzal jsi budovu' : ''}. Smrt na sidelane, která stáhne pozornost, patří ke split pushi. ${tradeVal > 0 ? `Tým za to vzal ${what}.` : `Tým tu přesilu nevyužil (živých ${ow.ours} vs ${ow.theirs}), to už ale není tvoje chyba.`}`, tradeVal > 0 ? null : 'Když splitpushuješ před objektivem, pingni týmu, ať nefightí v menšině a hraje na čas.'); continue; }
+        }
         if (traded.length && !objAfter) {
           const list = traded.map(x => `${P[x.victimId]?.championName}${imp(x.victimId) === 1.6 ? ' – jejich nejbohatší carry' : ''} (${goldOf(x)} g, zabil ${P[x.killerId]?.championName})`).join(', ');
           if (gained >= given) { add(t, traded.length >= 2 || carryKill ? 'best' : 'good', carryKill && traded.length === 1 ? `VÝMĚNA ZA JEJICH CARRY (${P[carryKill.victimId]?.championName})` : `VÝMĚNA SE VYPLATILA (+${gained - given})`, `Umřel jsi, ale tým ve stejném fightu sundal ${list}. ${carryKill ? 'Jejich hlavní carry na šedé obrazovce má větší cenu než pár goldů rozdílu. ' : ''}Hodnota výměny (gold × důležitost hráče): vy ${gained}, oni ${given}. Smrt, která se vyplatila, není chyba.`); continue; }

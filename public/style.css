@@ -141,3 +141,22 @@ details.metavar summary{cursor:pointer;font:16px var(--head);letter-spacing:.04e
 .jsvg circle{cursor:help}
 iframe.spot{width:100%;height:152px;border:0;border-radius:12px;margin:6px 0 2px}
 @media(max-width:720px){.jgrid{grid-template-columns:1fr}}
+/* v5.9 rychlá navigace, sbalitelné sekce, skok na tah */
+html{scroll-behavior:auto}
+section.sec{scroll-margin-top:64px}
+.sechead{position:relative}
+.collbtn{margin-left:auto;align-self:center;flex:none}
+.sec.collapsed>:not(.sechead){display:none!important}
+.sec.collapsed{padding-bottom:4px;opacity:.85}
+#nav a[data-key]::after{content:attr(data-key);display:inline-block;margin-left:5px;font-size:11px;line-height:15px;min-width:15px;text-align:center;border-radius:4px;background:#ffcc0033;color:#ffcc00aa;vertical-align:2px}
+#nav a.on[data-key]::after,#nav a:hover[data-key]::after{background:#1a111022;color:var(--ink)}
+@keyframes tcflash{0%{box-shadow:0 0 0 0 #ffcc00}30%{box-shadow:0 0 0 8px #ffcc00}100%{box-shadow:0 0 0 0 transparent}}
+.flash{animation:tcflash 1.4s ease-out 2}
+.move.flash{background:#ffcc0055!important}
+.evalg circle{cursor:pointer}
+#nav{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:2px;padding:6px 10px}
+#nav::-webkit-scrollbar{display:none}
+#nav a{white-space:nowrap;font-size:14px;padding:2px 6px;flex:none}
+#nav a:hover,#nav a.on{transform:none}
+#nav .btn{flex:none;white-space:nowrap;font-size:13px;padding:3px 8px}
+#nav .navsp{min-width:6px}
