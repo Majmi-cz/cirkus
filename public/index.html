@@ -7,7 +7,7 @@
 <link rel="icon" href="favicon-16.png?v=01-12-2026-20:00" type="image/png">
 <link rel="apple-touch-icon" href="favicon-16.png?v=01-12-2026-20:00">
 <meta name="theme-color" content="#ffcc00">
-<link rel="stylesheet" href="style.css?v=04-12-2026-11:55">
+<link rel="stylesheet" href="style.css?v=04-12-2026-12:30">
 </head>
 <body>
 <header class="tent" id="top">
@@ -27,7 +27,7 @@
 </header>
 
 <nav id="nav">
-  <a href="#hraci">👥 Hráči</a><a href="#prasesec">🐷 Prase</a><a href="#chesssec">♟️ Šachy</a><a href="#brainsec">🧠 Mozkovna</a><a href="#lpsec">📈 LP</a><a href="#statsec">📊 Staty</a><a href="#histsec">📚 Historie</a><a href="#blamesec">⚖️ Vina</a><a href="#feedsec">🔪 Pitevna</a><a href="#labsec">🛠 Buildy</a><a href="#goonsec">🌙 Goon</a><a href="#hallsec">🏆 Síň</a><a href="#neverasec">💔 Nevěra</a>
+  <a href="#hraci">👥 Hráči</a><a href="#blamesec">⚖️ Vina</a><a href="#prasesec">🐷 Prase</a><a href="#chesssec">♟️ Šachy</a><a href="#neverasec">💔 Nevěra</a><a href="#lpsec">📈 LP</a><a href="#histsec">📚 Historie</a><a href="#hallsec">🏆 Síň</a><a href="#goonsec">🌙 Goon</a><a href="#labsec">🛠 Buildy</a><a href="#statsec">📊 Staty</a><a href="#brainsec">🧠 Mozkovna</a><a href="#feedsec">🔪 Pitevna</a>
   <span class="navsp"></span>
   <button class="btn small" id="reportBtn">📋 REPORT</button><button class="btn small pink" id="randomLoss">🎲 NÁHODNÁ PROHRA</button>
 </nav>
@@ -52,36 +52,6 @@
   <div id="live"></div>
 </section>
 
-<section class="sec" id="prasesec">
-  <div class="sechead bam" data-bam="CHRO!"><h2><span class="num">🐷</span>NEJVĚTŠÍ PRASATA</h2><span class="chip">POSLEDNÍ HRA + TÝDEN</span></div>
-  <div id="prase"><div class="empty">Hledám prase… 🐽</div></div>
-</section>
-
-<section class="sec" id="chesssec">
-  <div class="sechead bam" data-bam="!!"><h2><span class="num">♟️</span>ŠACHOVÝ KOUTEK</h2><span class="chip">GAME REVIEW JAKO NA CHESS.COM</span></div>
-  <div id="chess"><div class="empty">Stavím figurky… ♟️</div></div>
-</section>
-
-<section class="sec" id="brainsec">
-  <div class="sechead bam" data-bam="HMM!"><h2><span class="num">🧠</span>MOZKOVNA</h2><span class="chip">CHAMPIONI · TILT · TÝDENNÍ SOUHRN</span></div>
-  <div id="brain"><div class="empty">Přemýšlím… 🧠</div></div>
-</section>
-
-<section class="sec" id="lpsec">
-  <div class="sechead bam" data-bam="+LP?"><h2><span class="num">📈</span>LP-O-METR &amp; MMR</h2><span class="chip">KOLIK LP JSTE SPÁLILI</span></div>
-  <div class="goon" id="lp"></div>
-</section>
-
-<section class="sec" id="statsec">
-  <div class="sechead bam" data-bam="NERD!"><h2><span class="num">📊</span>STATISTIKY NAVÍC</h2><span class="chip">I TY NEJVÍC NICHE</span></div>
-  <div id="stats"><div class="empty">Počítám nerdovské statistiky…</div></div>
-</section>
-
-<section class="sec" id="histsec">
-  <div class="sechead bam" data-bam="ARCHIV!"><h2><span class="num">📚</span>HISTORIE</h2><span class="chip">VŠECHNY HRY, CO TRACKER KDY VIDĚL</span></div>
-  <div id="history"><div class="empty">Listuju v kronice…</div></div>
-</section>
-
 <section class="sec" id="blamesec">
   <div class="sechead bam" data-bam="BAM!"><h2><span class="num">01</span>BLAME-O-METR</h2><span class="chip">KDO ZA TO MŮŽE (VĚDECKY)</span></div>
   <div class="box glow">
@@ -94,16 +64,34 @@
   <div class="roast" style="margin-top:18px"><div class="face" id="roastFace">🧪</div><div><strong id="roastTitle">Probíhá vstupní vyšetření.</strong><p id="roastText">Chvilku strpení.</p></div></div>
 </section>
 
-<section class="sec" id="feedsec">
-  <div class="sechead bam" data-bam="AU!"><h2><span class="num">02</span>PITEVNA</h2><span class="chip">KLIKNI NA HRU = ROZBOR</span></div>
-  <div class="filters" id="filters"></div>
-  <div id="feed"><div class="empty">Server zatím nedodal mrtvoly.</div></div>
+<section class="sec" id="prasesec">
+  <div class="sechead bam" data-bam="CHRO!"><h2><span class="num">🐷</span>NEJVĚTŠÍ PRASATA</h2><span class="chip">POSLEDNÍ HRA + TÝDEN</span></div>
+  <div id="prase"><div class="empty">Hledám prase… 🐽</div></div>
 </section>
 
-<section class="sec" id="labsec">
-  <div class="sechead"><h2><span class="num">03</span>META BUILDY</h2><span class="chip">OP.GG EMERALD+ · AKTUÁLNÍ PATCH</span></div>
-  <div class="labtabs" id="labtabs"></div>
-  <div class="champs" id="lab"></div>
+<section class="sec" id="chesssec">
+  <div class="sechead bam" data-bam="!!"><h2><span class="num">♟️</span>ŠACHOVÝ KOUTEK</h2><span class="chip">GAME REVIEW JAKO NA CHESS.COM</span></div>
+  <div id="chess"><div class="empty">Stavím figurky… ♟️</div></div>
+</section>
+
+<section class="sec" id="neverasec">
+  <div class="sechead bam" data-bam="OJOJ!"><h2><span class="num">02</span>DŮKAZY NEVĚRY</h2><span class="chip">KDO S KÝM ZASE QUEUENUL?</span></div>
+  <div id="infidelity"><div class="empty">Detektivové hledají otisky na tlačítku Play.</div></div>
+</section>
+
+<section class="sec" id="lpsec">
+  <div class="sechead bam" data-bam="+LP?"><h2><span class="num">📈</span>LP-O-METR &amp; MMR</h2><span class="chip">KOLIK LP JSTE SPÁLILI</span></div>
+  <div class="goon" id="lp"></div>
+</section>
+
+<section class="sec" id="histsec">
+  <div class="sechead bam" data-bam="ARCHIV!"><h2><span class="num">📚</span>HISTORIE</h2><span class="chip">VŠECHNY HRY, CO TRACKER KDY VIDĚL</span></div>
+  <div id="history"><div class="empty">Listuju v kronice…</div></div>
+</section>
+
+<section class="sec" id="hallsec">
+  <div class="sechead bam" data-bam="WOW!"><h2><span class="num">03</span>SÍŇ SLÁVY &amp; HANBY</h2><span class="chip">KLIKNI = OTEVŘE HRU</span></div>
+  <div class="hall" id="hall"></div>
 </section>
 
 <section class="sec" id="goonsec">
@@ -111,15 +99,28 @@
   <div class="goon" id="goon"></div>
 </section>
 
-<section class="sec" id="hallsec">
-  <div class="sechead bam" data-bam="WOW!"><h2><span class="num">05</span>SÍŇ SLÁVY &amp; HANBY</h2><span class="chip">KLIKNI = OTEVŘE HRU</span></div>
-  <div class="hall" id="hall"></div>
+<section class="sec" id="labsec">
+  <div class="sechead"><h2><span class="num">05</span>META BUILDY</h2><span class="chip">OP.GG EMERALD+ · AKTUÁLNÍ PATCH</span></div>
+  <div class="labtabs" id="labtabs"></div>
+  <div class="champs" id="lab"></div>
 </section>
 
-<section class="sec" id="neverasec">
-  <div class="sechead bam" data-bam="OJOJ!"><h2><span class="num">06</span>DŮKAZY NEVĚRY</h2><span class="chip">KDO S KÝM ZASE QUEUENUL?</span></div>
-  <div id="infidelity"><div class="empty">Detektivové hledají otisky na tlačítku Play.</div></div>
+<section class="sec" id="statsec">
+  <div class="sechead bam" data-bam="NERD!"><h2><span class="num">📊</span>STATISTIKY NAVÍC</h2><span class="chip">I TY NEJVÍC NICHE</span></div>
+  <div id="stats"><div class="empty">Počítám nerdovské statistiky…</div></div>
 </section>
+
+<section class="sec" id="brainsec">
+  <div class="sechead bam" data-bam="HMM!"><h2><span class="num">🧠</span>MOZKOVNA</h2><span class="chip">CHAMPIONI · TILT · TÝDENNÍ SOUHRN</span></div>
+  <div id="brain"><div class="empty">Přemýšlím… 🧠</div></div>
+</section>
+
+<section class="sec" id="feedsec">
+  <div class="sechead bam" data-bam="AU!"><h2><span class="num">06</span>PITEVNA</h2><span class="chip">KLIKNI NA HRU = ROZBOR</span></div>
+  <div class="filters" id="filters"></div>
+  <div id="feed"><div class="empty">Server zatím nedodal mrtvoly.</div></div>
+</section>
+
 </div>
 
 <aside class="side">
@@ -185,6 +186,6 @@
 </div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="crayon"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"><animate attributeName="seed" values="1;2;3;4" dur="0.6s" repeatCount="indefinite"/></feTurbulence><feDisplacementMap in="SourceGraphic" scale="4"/></filter></svg>
-<script type="module" src="js/app.js?v=04-12-2026-11:55"></script>
+<script type="module" src="js/app.js?v=04-12-2026-12:30"></script>
 </body>
 </html>

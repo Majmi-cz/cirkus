@@ -819,7 +819,7 @@ window.tcCard = shareCard;
 function initMobileNav() {
   const nav = $('nav'); if (!nav || $('mnav')) return;
   const links = [...nav.querySelectorAll('a[href^="#"]')].map(a => { const [ic, ...t] = a.textContent.trim().split(' '); return { href: a.getAttribute('href'), ic, t: t.join(' ') }; });
-  const main = ['#prasesec', '#chesssec', '#histsec', '#feedsec'].map(h => links.find(l => l.href === h)).filter(Boolean);
+  const main = ['#blamesec', '#prasesec', '#chesssec', '#lpsec'].map(h => links.find(l => l.href === h)).filter(Boolean);
   const bar = document.createElement('nav'); bar.id = 'mnav';
   bar.innerHTML = main.map(l => `<a href="${l.href}"><i>${l.ic}</i><span>${esc(l.t)}</span></a>`).join('') + '<button type="button" id="mnavMore"><i>☰</i><span>Víc</span></button>';
   const sheet = document.createElement('div'); sheet.id = 'msheet';
@@ -841,6 +841,63 @@ function initMobileNav() {
   links.forEach(l => { const s = document.querySelector(l.href); if (s) io.observe(s); });
   // lišta se schová při scrollu dolů, ukáže při scrollu nahoru
   let last = scrollY; addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - last) > 12) { bar.classList.toggle('hide', y > last && y > 300 && !sheet.classList.contains('open')); last = y; } }, { passive: true });
+}
+
+// ---------------------------------------------------------------- NAŠE CESTA: ranky po sezónách (z op.gg) + tracker LP
+// Data minulých sezón nejsou v Riot API, jsou opsaná z op.gg (Solo/Duo, konec sezóny). Doplnit lze sem.
+const JOURNEY = {
+  Majmi: { src: 'op.gg, 4. 12. 2026', seasons: [['S2023 split 2', 'GOLD', 'IV', 73], ['S2024 split 1', 'SILVER', 'III', 75], ['S2024 split 2', 'SILVER', 'III', 78], ['S2024 split 3', 'GOLD', 'III', 50], ['S2025', 'EMERALD', 'IV', 0]] },
+  Kruci: { src: null, seasons: [] }
+};
+function journeyHtml() {
+  const d = window.tcData?.(); if (!d) return '';
+  const TT = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER'];
+  const ix = (t, r, lp) => TT.indexOf(t) * 4 + (t === 'MASTER' ? 0 : ['IV', 'III', 'II', 'I'].indexOf(r)) + (lp || 0) / 100;
+  const col = { IRON: '#6b6b6b', BRONZE: '#a0623a', SILVER: '#9aa4ad', GOLD: '#e0a91b', PLATINUM: '#2fb39b', EMERALD: '#22a447', DIAMOND: '#5b7cfa', MASTER: '#a64bd6' };
+  return `<div class="journey"><h4 class="h4">🗺 NAŠE CESTA (všechny sezóny)</h4><div class="jgrid">${(d.players || []).map(p => {
+    const J = JOURNEY[p.gameName] || { seasons: [] };
+    const pts = J.seasons.map(([s, t, r, lp]) => ({ s, t, r, lp, i: ix(t, r, lp) }));
+    if (p.solo) pts.push({ s: 'teď (S2026)', t: p.solo.tier, r: p.solo.rank, lp: p.solo.leaguePoints, i: ix(p.solo.tier, p.solo.rank, p.solo.leaguePoints), now: true });
+    if (!pts.length) return '';
+    const W = 520, H = 170, mn = Math.max(0, Math.floor(Math.min(...pts.map(x => x.i)) / 4) * 4), mx = Math.min(32, Math.ceil((Math.max(...pts.map(x => x.i)) + 0.01) / 4) * 4);
+    const X = i => 30 + (pts.length === 1 ? W / 2 : (i / (pts.length - 1)) * (W - 60)), Y = v => H - 22 - ((v - mn) / Math.max(1, mx - mn)) * (H - 44);
+    const bands = []; for (let t = mn; t < mx; t += 4) bands.push(`<rect x="0" y="${Y(t + 4)}" width="${W}" height="${Y(t) - Y(t + 4)}" fill="${col[TT[t / 4]]}22"/><text x="4" y="${Y(t + 4) + 14}" font-size="12" fill="${col[TT[t / 4]]}">${TT[t / 4]}</text>`);
+    const best = pts.reduce((a, b) => (b.i > a.i ? b : a)), first = pts[0], jump = Math.round((pts[pts.length - 1].i - first.i) * 10) / 10;
+    return `<div class="jcard"><h3>${esc(nick(p.gameName))}</h3>
+      <svg viewBox="0 0 ${W} ${H}" class="jsvg">${bands.join('')}<polyline points="${pts.map((x, i) => `${X(i)},${Y(x.i)}`).join(' ')}" fill="none" stroke="#1a1110" stroke-width="3"/>
+      ${pts.map((x, i) => `<circle cx="${X(i)}" cy="${Y(x.i)}" r="${x.now ? 8 : 6}" fill="${col[x.t] || '#888'}" stroke="#1a1110" stroke-width="2" data-tip="${esc(x.s + ': ' + x.t + ' ' + (x.r || '') + ' ' + x.lp + ' LP')}"/><text x="${X(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b5a4e">${esc(x.s.replace('split ', 'S').replace('teď (S2026)', 'teď'))}</text>`).join('')}</svg>
+      <p class="small">${pts.length > 1 ? `Od ${esc(first.s)} (${first.t[0] + first.t.slice(1).toLowerCase()} ${first.r}) ${esc(nick(p.gameName))} ${jump >= 0 ? 'vyšplhal' : 'spadl'} o <b>${Math.abs(jump).toFixed(1)} divizí</b>. Maximum: <b>${best.t[0] + best.t.slice(1).toLowerCase()} ${best.r}</b> (${esc(best.s)}).` : ''}${J.src ? ` <span class="muted">Minulé sezóny: ${esc(J.src)}.</span>` : ' <span class="muted">Minulé sezóny se mi z op.gg pro tenhle účet stáhnout nepodařilo. Pošli mi je a doplním.</span>'}</p></div>`;
+  }).join('')}</div></div>`;
+}
+let journeySig = '';
+function renderJourney() {
+  const sec = $('lpsec'), d = window.tcData?.(); if (!sec || !d?.players) return;
+  const sig = d.players.map(p => p.solo ? p.solo.tier + p.solo.rank + p.solo.leaguePoints : '').join('|');
+  let el = $('journey'); if (el && sig === journeySig) return; journeySig = sig;
+  if (!el) { el = document.createElement('div'); el.id = 'journey'; sec.querySelector('.sechead').after(el); }
+  el.innerHTML = journeyHtml();
+}
+
+// ---------------------------------------------------------------- 🎧 playlisty pro mainy (veřejné playlisty na Spotify)
+const PLAYLISTS = [
+  { who: 'Majmi', label: "Kai'Sa: K/DA všechny songy", id: '2EBm0STuNlIwHamwszERg8' },
+  { who: 'Majmi', label: 'Tryhard League of Legends', id: '0osDQJKNelcMcsWhaMukwj' },
+  { who: 'Kruci', label: '1v9 League of Legends', id: '0RDWdfkt3IUBoZysx1kcr8' },
+  { who: 'Kruci', label: 'LoL Hard Focus Hardstyle', id: '7gobTyUs9wJcI3Nzk6aOCK' },
+  { who: 'oba', label: 'This Is League of Legends (Spotify)', id: '37i9dQZF1DZ06evO2pb4Ji' },
+  { who: 'oba', label: 'Všechny songy z LoL', id: '7zTDnp1Uc4rlPcKKAiaYeJ' }
+];
+function initPlaylists() {
+  const side = document.querySelector('.side'); if (!side || $('spotbox')) return;
+  const box = document.createElement('div'); box.className = 'sbox'; box.id = 'spotbox';
+  let cur = 0;
+  const draw = () => { const p = PLAYLISTS[cur]; box.innerHTML = `<div class="shead"><span>🎧 PLAYLIST PRO MAINY</span><button class="btn small" id="spotNext">DALŠÍ</button></div>
+    <div class="sbody"><div class="small"><b>${esc(p.who === 'oba' ? 'Pro oba' : 'Pro ' + nick(p.who))}:</b> ${esc(p.label)}</div>
+    <iframe class="spot" src="https://open.spotify.com/embed/playlist/${p.id}?theme=0" loading="lazy" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"></iframe>
+    <a class="small" target="_blank" rel="noopener" href="https://open.spotify.com/playlist/${p.id}">Otevřít ve Spotify ↗</a></div>`;
+    box.querySelector('#spotNext').onclick = () => { cur = (cur + 1) % PLAYLISTS.length; draw(); }; };
+  const anchor = $('quoteday')?.closest('.sbox'); anchor ? anchor.after(box) : side.prepend(box);
+  draw();
 }
 
 // ---------------------------------------------------------------- nekonečný postranní panel: nálepky a blbosti až do konce stránky
@@ -872,9 +929,54 @@ const SIDE_GEN = [
   () => ({ h: '💡 VĚDĚLI JSTE, ŽE…', c: 'pink', b: pickR(['…Baron má víc vize než celý váš tým dohromady?', '…minion umírá v průměru 18 sekund po spawnu? Ty o něco později, ale ne o moc.', '…„?“ ping byl vynalezen jako forma terapie? Nefunguje.', '…Riot ukládá každý váš flash do zdi? Je to v timeline. My víme.']) }),
   () => ({ h: '📝 BINGO', c: 'cyan', b: '<div class="bingo">' + ['FF15', 'jg AFK', '?', 'Yuumi', 'steal', 'int', 'gg ez', 'dive', 'report'].sort(() => Math.random() - 0.5).map(x => `<span${Math.random() < 0.4 ? ' class="x"' : ''}>${x}</span>`).join('') + '</div>' })
 ];
+// další karty: profíci, data z vašich her, náhodně skládané blbosti
+const PROS = [
+  { n: 'Faker', r: 'mid', f: 'mnohonásobný mistr světa a „Unkillable Demon King“' },
+  { n: 'Chovy', r: 'mid', f: 'mid z Koreje, kterému se přezdívá stroj na CS' },
+  { n: 'Viper', r: 'ADC', f: 'korejský ADC, mistr světa 2021' },
+  { n: 'Uzi', r: 'ADC', f: 'čínská ADC legenda z RNG' },
+  { n: 'Carzzy', r: 'ADC', f: 'český ADC, s MAD Lions vyhrál LEC' },
+  { n: 'Freeze', r: 'ADC', f: 'český ADC z dob, kdy se ještě nosil Bloodthirster na všechno' },
+  { n: 'Ruler', r: 'ADC', f: 'korejský ADC, mistr světa 2017' },
+  { n: 'Gumayusi', r: 'ADC', f: 'ADC z T1' },
+  { n: 'Keria', r: 'support', f: 'support z T1, který umí zahrát asi všechno' },
+  { n: 'Caps', r: 'mid', f: 'evropský mid, „baby Faker“' }
+];
+const kda = (k, d, a) => ((k + a) / Math.max(1, d)).toFixed(1);
+const randGame = () => { const { gs } = sideData(); return gs.length ? gs[Math.floor(Math.random() * gs.length)] : null; };
+const SIDE_GEN2 = [
+  () => { const p = pickR(PROS); return { h: `🏆 CO BY ŘEKL ${p.n.toUpperCase()}`, c: 'cyan', b: `${p.n} (${p.f}) se na vaše hry nedívá. ${pickR(['A je to tak lepší.', 'Kdyby se díval, odinstaloval by.', 'Má štěstí.', 'Kdyby se díval, ukázal by mu to trenér jako odstrašující příklad.'])}` }; },
+  () => { const g = randGame(); if (!g) return null; const p = g.players[0], pr = pickR(PROS.filter(x => x.r === 'ADC')); return { h: '📺 PRO VS. VY', c: 'pink', b: `${nick(p.name)} na ${esc(p.champion)}: <b>${p.cspm ?? '?'} CS/min</b>. ${pr.n} by měl tak 9–10. Rozdíl je asi jako mezi Škodou 105 a Ferrari. Obě jezdí.`, click: g.gameId }; },
+  () => { const p = pickR(PROS); return { h: '🎓 ŠKOLA PROFÍKŮ', c: '', b: `Lekce od ${p.n}: ${pickR(['dívat se na minimapu (víc než jednou za hru)', 'nechodit do křoví bez vize', 'farmit i když se nic neděje', 'neflashovat do tří lidí', 'neprohrávat lajnu', 'nespamovat ? ping na vlastní tým'])}. Domácí úkol: zkusit to.` }; },
+  () => ({ h: '🇨🇿 ČESKÁ STOPA', c: 'cyan', b: pickR(['Carzzy i Freeze jsou čeští ADC. Majmi je taky český ADC. Tím podobnost končí.', 'Česko dalo LoL scéně ADC. Teď je řada na vás. Zatím dáváte hlavně LP Riotu.', 'Carzzy vyhrál LEC. Vy jste vyhráli dva remaky. Každý začínal nějak.']) }),
+  () => { const g = randGame(); if (!g) return null; const p = g.players[Math.floor(Math.random() * g.players.length)]; return { h: pickR(['🔍 FORENZNÍ ANALÝZA', '🧾 ÚČTENKA', '📸 MOMENTKA']), c: '', b: `${new Date(g.gameCreation).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' })}: ${nick(p.name)} (${esc(p.champion)}) ${p.kills}/${p.deaths}/${p.assists}, KDA ${kda(p.kills, p.deaths, p.assists)}, Cracker score ${p.score}. ${p.score >= 75 ? 'Rámujeme a věšíme na zeď.' : p.score >= 50 ? 'Průměr. Jako rohlík.' : 'Tohle archivujeme ve sklepě.'}`, click: g.gameId }; },
+  () => { const { gs } = sideData(); const n = gs.length, mins = Math.round(gs.reduce((s, g) => s + g.gameDuration, 0) / 60); return { h: '⏳ ČAS NA RIFTU', c: 'pink', b: `${n} her = <b>${Math.floor(mins / 60)} h ${mins % 60} min</b>. Za tu dobu se dá ${pickR(['přečíst Malý princ asi 30×', 'naučit se základy japonštiny', 'uběhnout půlmaraton (pomalu)', 'uvařit 40 svíčkových', 'zkouknout Pána prstenů 3× i s prodlouženou verzí'])}.` }; },
+  () => { const { gs } = sideData(); let best = 0; let cur = 0; [...gs].reverse().forEach(g => { cur = g.win ? cur + 1 : 0; best = Math.max(best, cur); }); return { h: '🔥 NEJDELŠÍ SÉRIE', c: 'cyan', b: `Nejdelší série výher v načtených hrách: <b>${best}</b>. ${best >= 5 ? 'Riot už chystal smurf ban.' : best >= 3 ? 'Na chvíli to vypadalo, že umíte hrát.' : 'Série je silné slovo.'}` }; },
+  () => { const { gs } = sideData(); const c = {}; gs.forEach(g => (g.others || []).filter(o => !o.mine).forEach(o => (c[o.champion] = (c[o.champion] || 0) + 1))); const t = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return t ? { h: '👹 NEMESIS', c: '', b: `Nejčastější champion v nepřátelském týmu: <b>${esc(t[0])}</b> (${t[1]}×). Asi by stálo za to si ho jednou zahrát a zjistit, co na něm všichni vidí.` } : null; },
+  () => { const { gs } = sideData(); const c = {}; gs.forEach(g => (g.others || []).filter(o => o.mine && !o.duo).forEach(o => (c[o.champion] = (c[o.champion] || 0) + 1))); const t = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return t ? { h: '🤝 SPOLUHRÁČ MĚSÍCE', c: 'pink', b: `Nejčastější random ve vašem týmu hrál <b>${esc(t[0])}</b> (${t[1]}×). Gratulujeme. Cenu si může vyzvednout nikde.` } : null; },
+  () => ({ h: pickR(['📅 KALENDÁŘ', '🗓 PLÁN DNE']), c: 'cyan', b: pickR(['9:00 vstát<br>9:05 jedna hra<br>23:59 poslední hra<br>3:00 opravdu poslední hra', 'Po: ranked<br>Út: ranked<br>St: tilt<br>Čt: „už nikdy“<br>Pá: ranked', '06:00 budík<br>06:01 snooze<br>14:00 „dneska jen ARAM“<br>02:00 ranked série 0W 5L']) }),
+  () => ({ h: '🧪 LABORATOŘ', c: '', b: `Pokus č. ${Math.floor(Math.random() * 900) + 100}: ${pickR(['Kai\'Sa s full AP buildem', 'Amumu top', 'jungler, který chodí na bot', 'support, co kupuje control wardy', 'mid, který rotuje', 'ADC, co nefacecheckuje'])}.<br>Výsledek: ${pickR(['neprokázáno', 'experiment explodoval', 'zatím ve fázi teorie', 'etická komise zakázala'])}.` }),
+  () => ({ h: '🎤 ROZHOVOR', c: 'pink', b: `<b>Novinář:</b> ${pickR(['Co bylo klíčem k prohře?', 'Jak se cítíte po FF15?', 'Kdo za to může?', 'Plánujete změnu strategie?'])}<br><b>Klaun:</b> ${pickR(['Jungler.', 'Support.', 'Ping 30. Neodehratelné.', 'Matchmaking mě nesnáší.', 'Dneska fakt naposled.', 'Myslím, že to byl dobrej zážitek.'])}` }),
+  () => ({ h: '🏥 DIAGNÓZA', c: 'cyan', b: `Pacient trpí: <b>${pickR(['chronickým facecheckem', 'akutní tiltózou', 'syndromem jedné hry navíc', 'alergií na control wardy', 'ztrátou orientace na minimapě', 'flashem do zdi'])}</b>.<br>Léčba: ${pickR(['spánek', 'tráva (dotknout se)', 'sklenice vody', '24 h bez rankedu', 'ARAM'])}.` }),
+  () => ({ h: '📦 ZÁSILKA', c: '', b: `Vaše objednávka <b>„${pickR(['1 výhra', 'Dobrý jungler', 'Support s vizí', 'Mid, co rotuje', '+20 LP'])}“</b> ${pickR(['se zpozdila', 'byla doručena enemy týmu', 'nebyla nalezena', 'čeká na vyzvednutí v roce 2030'])}.` }),
+  () => ({ h: '🐾 ZVÍŘÁTKO DNE', c: 'pink', b: `${pickR(['Poro', 'Scuttle krab', 'Rift Herald', 'Grub', 'Baron'])} dne: ${pickR(['dneska vás viděl umřít a smál se', 'utekl dřív než vy', 'má lepší KDA než váš top', 'ví o vizi víc než celý váš tým'])}.` }),
+  () => { const { d } = sideData(); const p = (d.players || []).find(x => x.solo); if (!p) return null; const lp = (p.solo.wins + p.solo.losses); return { h: '🧮 MATIKA', c: 'cyan', b: `${nick(p.gameName)}: ${p.solo.wins}W ${p.solo.losses}L = <b>${Math.round(p.solo.wins / Math.max(1, lp) * 1000) / 10} %</b> winrate. Kdybyste hráli jen výhry, byli byste o ${p.solo.losses} her dál. Geniální, ne?` }; },
+  () => ({ h: '🎲 VĚŠTBA', c: '', b: `Dnešní hra: ${pickR(['výhra', 'prohra', 'remake', 'FF15', 'výhra po throwu enemy', 'prohra po throwu vašem'])}. Šťastný champion: <b>${pickR(['Kai\'Sa', 'Amumu', 'Nautilus', 'Malphite', 'Darius', 'Teemo (ne)'])}</b>. Šťastné číslo: ${Math.floor(Math.random() * 18) + 1} (tolik smrtí).` }),
+  () => ({ h: '📣 OZNÁMENÍ RIOTU', c: 'pink', b: pickR(['Patch 99.1: Kai\'Sa W teď trefuje sama. Jen pro Majmiho.', 'Nový item: <b>Mozek</b>. 3000 goldu. Zatím ho nikdo nekoupil.', 'Opravili jsme bug, kdy jungler chodil na bot. (Nikdy se nestal.)', 'Chat se vypíná pro vaše vlastní dobro.']) }),
+  () => { const g = randGame(); if (!g?.story?.coach) return null; const c = g.story.coach.players[0], m = [...c.moves].sort((a, b) => (GRADES[b.kind]?.score || 0) - (GRADES[a.kind]?.score || 0))[0]; return m ? { h: '♟ TAH Z ARCHIVU', c: 'cyan', b: `${nick(c.name)} v ${m.time}: <b>${esc(m.title)}</b> ${GRADES[m.kind]?.sym || ''}. ${pickR(['Chess.com by tleskal.', 'Magnus Carlsen by kývl hlavou.', 'Kdo by to byl řekl.'])}`, click: g.gameId } : null; },
+  () => ({ h: '🍻 HOSPODA U NEXUSU', c: '', b: `Dnešní nabídka: ${pickR(['Pivo „Bot Gap“ 12°', 'Kofola „Feed“', 'Rum „Remake“', 'Limonáda „Yuumi“ (nic nedělá)'])} za ${Math.floor(Math.random() * 60) + 20} Kč. Platí se LP.` })
+];
+SIDE_GEN.push(...SIDE_GEN2);
+
+const sideUsed = new Set();
 function makeSideBox(i, recent) {
   let it = null;
-  for (let tries = 0; !it && tries < 8; tries++) { const k = Math.floor(Math.random() * SIDE_GEN.length); if (recent.includes(k)) continue; it = SIDE_GEN[k](); if (it) { recent.push(k); if (recent.length > 6) recent.shift(); } }
+  for (let tries = 0; !it && tries < 30; tries++) {
+    const k = Math.floor(Math.random() * SIDE_GEN.length); if (recent.includes(k)) continue;
+    const c = SIDE_GEN[k](); if (!c) continue;
+    const key = (c.h || '') + (c.b || c.sticker || ''); if (sideUsed.has(key) && tries < 25) continue;
+    sideUsed.add(key); it = c; recent.push(k); if (recent.length > Math.min(14, SIDE_GEN.length - 3)) recent.shift();
+  }
   if (!it) it = SIDE_GEN[2]();
   const el = document.createElement('div'); el.className = 'sfill';
   if (it.sticker) { el.classList.add('sticker2'); el.innerHTML = `<span style="--r:${it.rot}deg;background:${it.col}"${it.big ? ' class="big"' : ''}>${esc(it.sticker)}</span>`; return el; }
@@ -903,6 +1005,8 @@ export function initExtra() {
   window.openReport = openReport2;
   initMobileNav();
   initSideFill();
+  initPlaylists();
+  setInterval(renderJourney, 3000); setTimeout(renderJourney, 1500);
   setInterval(() => { renderChess(); renderBrain(); }, 2500); setTimeout(() => { renderChess(); renderBrain(); }, 800);
   try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st19/')).forEach(r => c.delete(r)))); } catch {}
   initTips();
