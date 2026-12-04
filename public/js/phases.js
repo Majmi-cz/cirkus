@@ -197,7 +197,7 @@ export function botSplit(match, timeline, duoPuuids, story) {
   const W = b.weight, wA = W * (a / (a + s)) * (adcWon ? 0.5 : 1), wS = W * (s / (a + s));
   const who = p => (duoPuuids.includes(p.puuid) ? p.riotIdGameName : 'r:' + p.teamPosition);
   b.who = who(adc); b.weight = +wA.toFixed(2);
-  b.text += ` Smrti v těch 2v2: ${adc.championName} ${a}×, ${sup.championName} ${s}×${adcWon ? `. ${adc.championName} přitom svůj souboj vyhrával (${adcKills} killů na botlane), takže jeho díl je poloviční` : ''}.`;
+  b.text += ` Smrti v těch 2v2: ${adc.championName} ${a}×, ${sup.championName} ${s}×${adcWon ? `. ${adc.championName} přitom svůj souboj vyhrával (${adcKills} ${adcKills === 1 ? 'kill' : adcKills < 5 ? 'killy' : 'killů'} na botlane), takže jeho díl je poloviční` : ''}.`;
   if (wS > 0) story.narrative.push({ t: b.t + 1, time: b.time, icon: '🩸', title: `SUPPORT UMÍRAL V 2v2 (${s}×)`, text: `${sup.riotIdGameName} (${sup.championName}) umřel v prohraných 2v2 na botu ${s}× z ${a + s}. Tahle část viny za prohranou lajnu jde za ním.`, who: who(sup), weight: +wS.toFixed(2), tone: 'bad' });
   story.botSplit = { adcDeaths: a, supDeaths: s, adcKills, adcWon };
   if (s >= 2 * Math.max(1, a) || (adcWon && s > a)) { story.tags = (story.tags || []).filter(t => t !== 'BOT GAP'); story.tags.includes('SUP GAP') || story.tags.push('SUP GAP'); }
