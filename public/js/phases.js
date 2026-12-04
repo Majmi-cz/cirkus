@@ -176,3 +176,29 @@ export function jungleAccountability(match, timeline, duoPuuids, story) {
   story.tags = story.tags || [];
   if (near >= 2 && !story.tags.includes('NULA COUNTERGANKŮ')) story.tags.push('NULA COUNTERGANKŮ');
 }
+
+// „BOT 2v2 PROHRÁNO“ počítá smrti obou bot lanerů, ale celá vina šla na jednoho (duo hráče).
+// Rozdělíme ji podle toho, kdo v těch 2v2 umíral. ADC, který svůj souboj s ADC vyhrával, dostane jen polovinu svého dílu.
+export function botSplit(match, timeline, duoPuuids, story) {
+  const ps = match?.info?.participants; if (!ps || !story?.narrative) return;
+  const me = ps.find(p => duoPuuids.includes(p.puuid)); if (!me) return;
+  const team = me.teamId, adc = ps.find(p => p.teamId === team && p.teamPosition === 'BOTTOM'), sup = ps.find(p => p.teamId === team && p.teamPosition === 'UTILITY');
+  if (!adc || !sup) return;
+  const b = story.narrative.find(n => /^BOT 2v2 PROHR/.test(n.title)); if (!b || !(b.weight > 0)) return;
+  const kills = (timeline?.info?.frames || []).flatMap(f => f.events || []).filter(e => e.type === 'CHAMPION_KILL' && e.timestamp < 15 * 60000);
+  const times = (b.text.match(/\((\d+:\d\d(?:, \d+:\d\d)*)\)/)?.[1] || '').split(', ').map(x => { const [m, s] = x.split(':').map(Number); return (m * 60 + s) * 1000; });
+  let a = 0, s = 0;
+  for (const t of times) { const k = kills.find(k => Math.abs(k.timestamp - t) < 1000 && (k.victimId === adc.participantId || k.victimId === sup.participantId)); if (!k) continue; k.victimId === adc.participantId ? a++ : s++; }
+  if (a + s === 0) return;
+  // vyhrával ADC svůj souboj? (víc killů na enemy ADC/supportovi než smrtí v lajně)
+  const enemyBot = new Set(ps.filter(p => p.teamId !== team && ['BOTTOM', 'UTILITY'].includes(p.teamPosition)).map(p => p.participantId));
+  const adcKills = kills.filter(k => k.killerId === adc.participantId && enemyBot.has(k.victimId)).length;
+  const adcWon = adcKills >= a && a <= s;
+  const W = b.weight, wA = W * (a / (a + s)) * (adcWon ? 0.5 : 1), wS = W * (s / (a + s));
+  const who = p => (duoPuuids.includes(p.puuid) ? p.riotIdGameName : 'r:' + p.teamPosition);
+  b.who = who(adc); b.weight = +wA.toFixed(2);
+  b.text += ` Smrti v těch 2v2: ${adc.championName} ${a}×, ${sup.championName} ${s}×${adcWon ? `. ${adc.championName} přitom svůj souboj vyhrával (${adcKills} killů na botlane), takže jeho díl je poloviční` : ''}.`;
+  if (wS > 0) story.narrative.push({ t: b.t + 1, time: b.time, icon: '🩸', title: `SUPPORT UMÍRAL V 2v2 (${s}×)`, text: `${sup.riotIdGameName} (${sup.championName}) umřel v prohraných 2v2 na botu ${s}× z ${a + s}. Tahle část viny za prohranou lajnu jde za ním.`, who: who(sup), weight: +wS.toFixed(2), tone: 'bad' });
+  story.botSplit = { adcDeaths: a, supDeaths: s, adcKills, adcWon };
+  if (s >= 2 * Math.max(1, a) || (adcWon && s > a)) { story.tags = (story.tags || []).filter(t => t !== 'BOT GAP'); story.tags.includes('SUP GAP') || story.tags.push('SUP GAP'); }
+}
