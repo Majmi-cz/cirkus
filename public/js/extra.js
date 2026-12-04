@@ -740,8 +740,8 @@ function weeklyText(d, off) {
     L.push(`**${nick(n)}**: ${mine.length} ${mine.length === 1 ? 'hra' : mine.length < 5 ? 'hry' : 'her'}, ${w}W ${mine.length - w}L${lp.length ? `, LP ${lps >= 0 ? '+' : ''}${lps}` : ''}${idx != null ? `, hrál jako **${rankName(idx)}**` : ''} · ${Object.entries(ch).sort((x, y) => y[1] - x[1]).slice(0, 3).map(([c, k]) => `${c} ×${k}`).join(', ')}`);
   }
   const all = gs.flatMap(g => g.players.map(p => ({ g, p, c: g.story?.coach?.players?.find(x => x.name === p.name) })));
-  const pig = [...all].sort((x, y) => x.p.score - y.p.score)[0];
-  if (pig) L.push('', `🐷 **Prase týdne:** ${nick(pig.p.name)} na ${pig.p.champion}, ${pig.p.kills}/${pig.p.deaths}/${pig.p.assists}, Cracker score ${pig.p.score} (${pig.g.win ? 'výhra, ale stejně' : 'prohra'})`);
+  const pw = gs.map(g => g.worst && { g, w: g.worst }).filter(Boolean).sort((x, y) => (x.w.adj ?? x.w.score) - (y.w.adj ?? y.w.score) || y.w.d - x.w.d)[0];
+  if (pw) L.push('', `🐷 **Prase týdne:** ${pw.w.nick || nick(pw.w.name)}${pw.w.rel === 'duo' ? '' : ' (random)'} na ${pw.w.champion}, ${pw.w.k}/${pw.w.d}/${pw.w.a}, Cracker score ${pw.w.score}${pw.w.blame ? `, vina ${pw.w.blame} %` : ''} (${pw.g.win ? 'výhra, ale stejně' : 'prohra'})`);
   const mv = all.flatMap(x => (x.c?.moves || []).map(m => ({ ...m, x })));
   const top = mv.filter(m => m.kind === 'brilliant' || m.kind === 'great').sort((p, q) => GRADES[q.kind].score - GRADES[p.kind].score)[0];
   const bl = mv.filter(m => m.kind === 'blunder').sort((p, q) => q.x.g.gameCreation - p.x.g.gameCreation)[0];
