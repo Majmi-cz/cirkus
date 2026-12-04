@@ -24,6 +24,8 @@ export const TAG_INFO = {
   'JG DIFF': 'Enemy jungler gankoval víc a úspěšněji než ten váš, nebo soupeř bral draky.',
   'AFK JUNGLER': 'Náš jungler málo gankoval, nebral objektivy a neinvadoval. Farmil si vlastní kempy.',
   'JG NA BOTU NEBYL': 'Při prohraných 2v2 na botu byl jungler daleko (třeba u draka).',
+  'NULA COUNTERGANKŮ': 'Enemy jungler aspoň 2× gankoval a náš jungler byl blízko, ale nepřišel.',
+  'HOOK DO PRDELE': 'Engage support aspoň 2× umřel ve fightu jako první a fight se prohrál.',
   'STEAL': 'Soupeř ukradl objektiv přímo před naším junglerem.',
   'SOUL ZAHOZEN': 'Měli jste 3 draky a čtvrtý (soul) jste ztratili.',
   'GANK MAGNET': 'Enemy jungler si vás našel 3× a víc do 15. minuty.',
@@ -142,7 +144,7 @@ const REASON_INFO = {
   'LAJNA VYHRANÁ, HRA NE': 'Jeden z vás vyhrál lajnu, ale zbytek týmu to nedotáhl. Jde na ostatní.',
   'OSUD': 'Konstanta za vesmír. Má strop.', 'NEPŘIŠEL K DRAKOVI': 'Jungler byl u pitu, ale tenhle laner byl živý a daleko. Většina viny za ztracený objektiv jde na něj.', 'NEPŘIŠEL K BARONOVI': 'Jungler byl u Barona, tenhle hráč byl živý a daleko.', 'MRTVÝ, KDYŽ SE HRÁLO O DRAKA': 'Byl mrtvý v době, kdy tým musel draka vzdát kvůli přesile.', 'SUPPORT BEZ VIZE': 'Support pod 1,5 vision score za minutu.', 'SUPPORT NEROAMUJE': 'Support v lane fázi skoro neopustil bot a nebyl na grubech, zatímco je soupeř bral.',
   'ADC DIVNUTÝ BEZ SUPPORTU': 'Náš ADC umřel pod vlastní věží v lane fázi a support byl daleko nebo mrtvý.', 'PASIVNÍ SUPPORT': 'Support nebyl do 14:00 u žádného killu.', 'ŠPATNÝ DRAFT SUPPORTU': 'Slabý lane support (Soraka, Sona, Yuumi…) proti hooku a all-in ADC, nebo support bez CC ke Kai\'Se.', 'SOUPEŘ UTEKL NA PÁR HP': 'Lane soupeř byl pod 100 HP a přežil.',
-  'UMÍRÁNÍ DO 15. MINUTY': '3+ smrti do 15. minuty.', 'BOT 2v2 PROHRÁNO': 'Botlane prohrála 2v2 bez junglerů.'
+  'UMÍRÁNÍ DO 15. MINUTY': '3+ smrti do 15. minuty.', 'NECOUNTEROVAL GANK': 'Enemy jungler gankoval, náš jungler byl živý a do 5000 jednotek, ale nepřišel. Plná vina.', 'ENEMY JG GANKOVAL, NÁŠ NIC': 'Náš jungler byl daleko a za minutu před ani po ganku nic nevyměnil (kill, objektiv). Poloviční vina.', 'COUNTER-GANK': 'Náš jungler přišel odpovědět na enemy gank.', 'ŠPATNÝ ENGAGE': 'Support umřel ve fightu jako první, fight se prohrál.', 'BOT 2v2 PROHRÁNO': 'Botlane prohrála 2v2 bez junglerů.'
 };
 const reasonInfo = l => REASON_INFO[l.replace(' (podíl za tým)', '')] || (l.startsWith('Slabý výkon') ? 'Cracker score pod 62 a nadprůměrný podíl na smrtích týmu.' : / GAP$/.test(l) ? 'Lajna prohraná o hodně goldu.' : /SOLO-KILLNUT/.test(l) ? 'Lane soupeř ho dal sám víckrát.' : /GANKY/.test(l) ? 'Ganky na lajnu: od nich víc než od nás, nebo naše ganky bez výsledku.' : '');
 const shortLabel = l => (l.startsWith('Slabý výkon') ? 'Slabý výkon' : l.replace(' (podíl za tým)', ''));
@@ -180,7 +182,7 @@ export function gameBlameHtml(g, labelFn, colorFn) {
 // ---------------------------------------------------------------- barvy tagů: dobré / není to na vás / špatné / info / sranda
 const TAG_CAT = {
   good: ['CARRY', 'DUO DIFF', 'LANE KING', 'DRAČÍ SOUL', 'STOMP', 'DEATHLESS', 'PENTA', 'QUADRA', 'FIRST BLOOD', 'S TIER', 'DODGE KINGS', 'ENEMY AFK', 'WIN'],
-  excuse: ['SUP GAP', 'HOOK DO PRDELE', 'ZBYTEK TÝMU GAP', 'RANDOM FAKE CARRY', 'JG DIFF', 'AFK JUNGLER', 'JG NA BOTU NEBYL', 'STEAL', 'LEAVER', 'RANDOM INT', 'GANK MAGNET', 'SMURF'],
+  excuse: ['SUP GAP', 'HOOK DO PRDELE', 'NULA COUNTERGANKŮ', 'ZBYTEK TÝMU GAP', 'RANDOM FAKE CARRY', 'JG DIFF', 'AFK JUNGLER', 'JG NA BOTU NEBYL', 'STEAL', 'LEAVER', 'RANDOM INT', 'GANK MAGNET', 'SMURF'],
   bad: ['LANE GAP', 'BOT GAP', 'SOUL ZAHOZEN', 'THROW', 'DOMINO', 'DRAČÍ BUFFET', 'ENEMY SOUL', 'GET STOMPED', 'INT FEST', 'F TIER', 'SKILLSHOT DIFF', 'CC DIFF', 'LOSS'],
   meh: ['FF15', 'FF20', 'SURRENDER', 'CARRIED'],
   info: ['DUO', 'SÓLO', 'MARATON', 'SPEEDRUN', 'AUTOFILL'],
@@ -893,7 +895,7 @@ export function initExtra() {
   initMobileNav();
   initSideFill();
   setInterval(() => { renderChess(); renderBrain(); }, 2500); setTimeout(() => { renderChess(); renderBrain(); }, 800);
-  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st18/')).forEach(r => c.delete(r)))); } catch {}
+  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st19/')).forEach(r => c.delete(r)))); } catch {}
   initTips();
   if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
   document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });

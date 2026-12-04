@@ -58,7 +58,7 @@ export function gamePhases(match, timeline, duoPuuids, story) {
     const p = players.find(x => x.key === who), role = p?.role;
     list.sort((a, b) => b.weight - a.weight);
     let mult = 1, why = [];
-    if (noJg && (role === 'BOTTOM' || role === 'UTILITY')) { mult *= 0.6; why.push('2v2 bez pomoci junglera'); }
+    if (noJg && (role === 'BOTTOM' || role === 'UTILITY')) { mult *= 0.85; why.push('2v2 bez pomoci junglera'); }
     if (role && ganked(role)) { mult *= 0.7; why.push('enemy jungler tam gankoval víc'); }
     list.forEach((n, i) => {
       const w0 = n.weight; n.weight = +((i ? w0 * 0.35 : w0) * mult).toFixed(2);
@@ -121,4 +121,58 @@ export function supportEngage(match, timeline, duoPuuids, story) {
     story.narrative.forEach(b => { if (b.who && b.who !== who && b.weight > 0 && [...dead].some(t => Math.abs((b.t || 0) - t) <= 3000)) b.weight = +(b.weight * 0.4).toFixed(2); });
   }
   if (n) { story.engage = { n, total, champ: sup.championName }; story.tags = story.tags || []; n >= 2 && !story.tags.includes('HOOK DO PRDELE') && story.tags.push('HOOK DO PRDELE'); }
+}
+
+// Jungler a ganky: 2v2 bez enemy junglera není automaticky vina našeho junglera (nemůže být všude).
+// Když ale enemy jungler gankne a náš jungler byl blízko a nepřišel, nebo celou dobu nic nedělal, je to jeho chyba.
+export function jungleAccountability(match, timeline, duoPuuids, story) {
+  const ps = match?.info?.participants; if (!ps || !story?.narrative) return;
+  const me = ps.find(p => duoPuuids.includes(p.puuid)); if (!me) return;
+  const team = me.teamId, J = ps.find(p => p.teamId === team && p.teamPosition === 'JUNGLE'), EJ = ps.find(p => p.teamId !== team && p.teamPosition === 'JUNGLE');
+  // 1) čistá 2v2 bez enemy junglera: vina junglera jen malá
+  for (const b of story.narrative) if (/^JUNGLER (U DRAKA, BOT UMÍRAL|NA BOT NEPŘIŠEL)/.test(b.title) && b.weight > 0) {
+    b.weight = +(b.weight * 0.3).toFixed(2);
+    b.text += ' (Byly to 2v2 bez enemy junglera. Jungler nemůže být všude, takže mu jde jen malá část viny.)';
+  }
+  if (!J || !EJ) return;
+  const P = Object.fromEntries(ps.map(p => [p.participantId, p]));
+  const frames = timeline?.info?.frames || [], evs = frames.flatMap(f => f.events || []);
+  const kills = evs.filter(e => e.type === 'CHAMPION_KILL').sort((a, b) => a.timestamp - b.timestamp);
+  const epics = evs.filter(e => e.type === 'ELITE_MONSTER_KILL');
+  const posAt = (pid, t) => { const i = Math.min(frames.length - 1, Math.floor(t / 60000)), a = frames[i]?.participantFrames?.[pid]?.position, b = frames[i + 1]?.participantFrames?.[pid]?.position; if (!a) return null; if (!b) return a; const f = (t - i * 60000) / 60000; return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }; };
+  const dist = (a, b) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 99999);
+  const BASE = [6, 6, 8, 8, 10, 12, 16, 21, 26, 32.5, 35, 37.5, 40, 42.5, 45, 47.5, 50, 52.5];
+  const lvl = (pid, t) => frames[Math.min(frames.length - 1, Math.floor(t / 60000))]?.participantFrames?.[pid]?.level || 1;
+  const deadAt = (pid, t) => kills.some(k => k.victimId === pid && k.timestamp <= t && k.timestamp + BASE[Math.min(17, lvl(pid, k.timestamp) - 1)] * 1000 > t);
+  const inv = (pid, k) => k.killerId === pid || (k.assistingParticipantIds || []).includes(pid);
+  const clock = t => `${Math.floor(t / 60000)}:${String(Math.floor(t / 1000) % 60).padStart(2, '0')}`;
+  const who = duoPuuids.includes(J.puuid) ? J.riotIdGameName : 'r:JUNGLE';
+  // enemy ganky: kill na našem laneru do 14:00, u kterého byl enemy jungler
+  const ganks = [];
+  for (const k of kills) {
+    if (k.timestamp > 14 * 60000 || P[k.victimId]?.teamId !== team || k.victimId === J.participantId || !inv(EJ.participantId, k)) continue;
+    const g = ganks[ganks.length - 1];
+    if (g && k.timestamp - g.t <= 15000 && dist(k.position, g.pos) < 3000) g.ks.push(k); else ganks.push({ t: k.timestamp, pos: k.position, ks: [k] });
+  }
+  let near = 0, idle = 0, counter = 0, w = 0;
+  for (const g of ganks) {
+    if (deadAt(J.participantId, g.t)) continue;
+    const jp = posAt(J.participantId, g.t), d = dist(jp, g.pos);
+    const answered = kills.some(k => Math.abs(k.timestamp - g.t) <= 15000 && inv(J.participantId, k) && dist(k.position, g.pos) < 3500);
+    const victims = g.ks.map(k => P[k.victimId].championName).join(', ');
+    if (answered) { counter++; story.narrative.push({ t: g.t + 2, time: clock(g.t), icon: '🛡', title: 'COUNTER-GANK', text: `${EJ.championName} gankoval (${victims}) a ${J.championName} přišel odpovědět. Takhle se to dělá.`, who, weight: 0, tone: 'good' }); continue; }
+    if (d <= 5000) {
+      near++; const ww = 0.9 * g.ks.length; w += ww;
+      story.narrative.push({ t: g.t + 2, time: clock(g.t), icon: '🙈', title: 'NECOUNTEROVAL GANK', text: `${EJ.championName} gankoval a padl${g.ks.length > 1 ? 'i' : ''} ${victims}. ${J.riotIdGameName} (${J.championName}) byl živý a jen ${(d / 1000).toFixed(1)}k jednotek daleko, takže mohl přijít na counter-gank, ale nepřišel.`, who, weight: +ww.toFixed(2), tone: 'bad' });
+      continue;
+    }
+    // daleko: vyměnil to aspoň jinde (kill, asistence, objektiv do minuty)?
+    const traded = kills.some(k => Math.abs(k.timestamp - g.t) <= 60000 && inv(J.participantId, k) && P[k.victimId]?.teamId !== team) || epics.some(e => Math.abs(e.timestamp - g.t) <= 60000 && (e.killerId === J.participantId || (e.assistingParticipantIds || []).includes(J.participantId)));
+    if (traded) continue;
+    idle++; const ww = 0.5 * g.ks.length; w += ww;
+    story.narrative.push({ t: g.t + 2, time: clock(g.t), icon: '😴', title: 'ENEMY JG GANKOVAL, NÁŠ NIC', text: `${EJ.championName} gankoval a padl${g.ks.length > 1 ? 'i' : ''} ${victims}. ${J.championName} byl na druhé straně mapy, což samo o sobě nevadí, ale za minutu před ani po tom nic nevyměnil: žádný kill, žádný objektiv.`, who, weight: +ww.toFixed(2), tone: 'bad' });
+  }
+  story.jgGanks = { ganks: ganks.length, counter, near, idle, weight: +w.toFixed(2) };
+  story.tags = story.tags || [];
+  if (near >= 2 && !story.tags.includes('NULA COUNTERGANKŮ')) story.tags.push('NULA COUNTERGANKŮ');
 }
