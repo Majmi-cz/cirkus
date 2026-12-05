@@ -24,6 +24,8 @@ export const TAG_INFO = {
   'JG DIFF': 'Enemy jungler gankoval víc a úspěšněji než ten váš, nebo soupeř bral draky.',
   'AFK JUNGLER': 'Náš jungler málo gankoval, nebral objektivy a neinvadoval. Farmil si vlastní kempy.',
   'JG NA BOTU NEBYL': 'Při prohraných 2v2 na botu byl jungler daleko (třeba u draka).',
+  'TĚŽKÝ MATCHUP VYHRÁN': 'Vyhrál jsi lajnu v matchupu, který je podle op.gg statistik a mechanické náročnosti championů těžký. Bonus k Cracker score.',
+  'EZ MATCHUP PROHRÁN': 'Prohrál jsi lajnu v lehkém matchupu (statistiky op.gg + mechanická náročnost). Malus k Cracker score. Hnup.',
   'NULA COUNTERGANKŮ': 'Enemy jungler aspoň 2× gankoval a náš jungler byl blízko, ale nepřišel.',
   'HOOK DO PRDELE': 'Engage support aspoň 2× umřel ve fightu jako první a fight se prohrál.',
   'STEAL': 'Soupeř ukradl objektiv přímo před naším junglerem.',
@@ -181,9 +183,9 @@ export function gameBlameHtml(g, labelFn, colorFn) {
 
 // ---------------------------------------------------------------- barvy tagů: dobré / není to na vás / špatné / info / sranda
 const TAG_CAT = {
-  good: ['CARRY', 'DUO DIFF', 'LANE KING', 'DRAČÍ SOUL', 'STOMP', 'DEATHLESS', 'PENTA', 'QUADRA', 'FIRST BLOOD', 'S TIER', 'DODGE KINGS', 'ENEMY AFK', 'WIN'],
+  good: ['TĚŽKÝ MATCHUP VYHRÁN', 'CARRY', 'DUO DIFF', 'LANE KING', 'DRAČÍ SOUL', 'STOMP', 'DEATHLESS', 'PENTA', 'QUADRA', 'FIRST BLOOD', 'S TIER', 'DODGE KINGS', 'ENEMY AFK', 'WIN'],
   excuse: ['SUP GAP', 'HOOK DO PRDELE', 'NULA COUNTERGANKŮ', 'ZBYTEK TÝMU GAP', 'RANDOM FAKE CARRY', 'JG DIFF', 'AFK JUNGLER', 'JG NA BOTU NEBYL', 'STEAL', 'LEAVER', 'RANDOM INT', 'GANK MAGNET', 'SMURF'],
-  bad: ['LANE GAP', 'BOT GAP', 'SOUL ZAHOZEN', 'THROW', 'DOMINO', 'DRAČÍ BUFFET', 'ENEMY SOUL', 'GET STOMPED', 'INT FEST', 'F TIER', 'SKILLSHOT DIFF', 'CC DIFF', 'LOSS'],
+  bad: ['EZ MATCHUP PROHRÁN', 'LANE GAP', 'BOT GAP', 'SOUL ZAHOZEN', 'THROW', 'DOMINO', 'DRAČÍ BUFFET', 'ENEMY SOUL', 'GET STOMPED', 'INT FEST', 'F TIER', 'SKILLSHOT DIFF', 'CC DIFF', 'LOSS'],
   meh: ['FF15', 'FF20', 'SURRENDER', 'CARRIED'],
   info: ['DUO', 'SÓLO', 'MARATON', 'SPEEDRUN', 'AUTOFILL'],
   fun: ["KAI'SA GOONING", 'NOČNÍ GOON', '??? PINGY'],

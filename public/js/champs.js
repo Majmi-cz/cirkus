@@ -1,5 +1,5 @@
 // Obtížnost championů a profil team compu.
-// DIFF: [skill floor, skill ceiling] 1–10, obtížnost = průměr. Pravidla od Majmiho:
+// DIFF: [skill floor, skill ceiling] 1–10, obtížnost = průměr. Pravidla od Majmiho (Qiyana je podle něj lehká):
 // ADC jsou obecně těžší než APC (mágové na botu jsou nejlehčí), Kalista a Aphelios nejtěžší,
 // Caitlyn a Miss Fortune nejlehčí ADC, Kai'Sa je složitá, ale pod Aphelios a Kalistou.
 export const DIFF = {
@@ -13,7 +13,7 @@ export const DIFF = {
   TwistedFate: [5, 7], Taliyah: [5, 7], Anivia: [5, 7], Hwei: [6, 8], Aurora: [6, 8], Mel: [4, 6], Cassiopeia: [6, 8], Ryze: [7, 9], Azir: [8, 10],
   Velkoz: [3, 5], Zoe: [6, 8], AurelionSol: [5, 7], Neeko: [3, 5], Vladimir: [5, 7], Kassadin: [5, 8], Ekko: [6, 8], Fizz: [5, 7],
   // assassini a mid
-  Zed: [7, 9], Akali: [7, 9], Katarina: [7, 9], Leblanc: [7, 9], Qiyana: [8, 10], Talon: [5, 7], Yasuo: [7, 9], Yone: [6, 8], Sylas: [6, 8], Naafiri: [3, 5],
+  Zed: [7, 9], Akali: [7, 9], Katarina: [7, 9], Leblanc: [7, 9], Qiyana: [4, 6], Talon: [5, 7], Yasuo: [7, 9], Yone: [6, 8], Sylas: [6, 8], Naafiri: [3, 5],
   // jungle
   LeeSin: [8, 10], Nidalee: [8, 10], Elise: [7, 9], Kindred: [6, 8], Graves: [5, 7], Viego: [6, 8], Khazix: [5, 7], Rengar: [6, 8], Evelynn: [6, 8],
   Lillia: [6, 8], Belveth: [5, 7], Hecarim: [4, 6], Vi: [3, 5], Warwick: [1, 3], Amumu: [2, 4], Sejuani: [3, 5], Zac: [4, 6], JarvanIV: [4, 6],
