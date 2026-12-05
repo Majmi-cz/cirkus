@@ -1047,9 +1047,11 @@ function initFastNav() {
   const secs = () => [...document.querySelectorAll('section.sec, #hraci')].filter(s => s.offsetParent !== null);
   document.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.getElementById('modal')?.classList.contains('open')) return;
-    if (/^[0-9]$/.test(e.key)) { const a = links.find(x => x.dataset.key === e.key); if (a) { e.preventDefault(); go(a.getAttribute('href').slice(1)); } }
-    else if (e.key === ']' || e.key === '[') { const ss = secs(), y = 80; let i = ss.findIndex(s => s.getBoundingClientRect().top > y + 5); if (i < 0) i = ss.length; const tgt = e.key === ']' ? ss[i] : ss[Math.max(0, i - 2)]; tgt && go(tgt.id); }
-    else if (e.key === 't' || e.key === 'T') scrollTo({ top: 0, behavior: 'auto' });
+    // česká klávesnice: horní řada dává ě š č ř…, proto se bere fyzická klávesa (e.code), ne znak
+    const dig = (e.code || '').match(/^(?:Digit|Numpad)([0-9])$/)?.[1] ?? (/^[0-9]$/.test(e.key) ? e.key : null);
+    if (dig != null) { const a = links.find(x => x.dataset.key === dig); if (a) { e.preventDefault(); go(a.getAttribute('href').slice(1)); } }
+    else if (e.key === ']' || e.key === '[' || e.code === 'BracketRight' || e.code === 'BracketLeft') { const fw = e.key === ']' || (e.key !== '[' && e.code === 'BracketRight'); const ss = secs(), y = 80; let i = ss.findIndex(s => s.getBoundingClientRect().top > y + 5); if (i < 0) i = ss.length; const tgt = fw ? ss[i] : ss[Math.max(0, i - 2)]; tgt && go(tgt.id); }
+    else if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') scrollTo({ top: 0, behavior: 'auto' });
   });
 }
 
