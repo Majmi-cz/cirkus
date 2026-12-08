@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Šachy · TrackerCracker // Majmi × Renho</title>
+<meta name="description" content="Jediný LoL tracker, který vám řekne pravdu. I tu o holkách.">
+<link rel="icon" href="favicon-16.png?v=01-12-2026-20:00" type="image/png">
+<link rel="apple-touch-icon" href="favicon-16.png?v=01-12-2026-20:00">
+<meta name="theme-color" content="#ffcc00">
+<link rel="stylesheet" href="style.css?v=08-12-2026-19:40">
+</head>
+<body data-page="sachy">
+<header class="tent" id="top">
+  <div class="hero">
+    <div>
+      <h1 class="logo" id="logo">TRACKER<b>CRACKER</b><button class="nose" id="nose" title="Zmáčkni mě">HONK</button></h1>
+      <div class="slop" title="Ano, fakt.">⚠️ AI SLOP ⚠️<small>vygenerováno umělou inteligencí, protože ta přirozená šla spát</small></div>
+      <div class="tagline">🎪 Cirkus <em>Majmi</em> × <em>Renho</em> — dva klauni, jeden MMR, nula rozumu</div>
+    </div>
+    <div class="serial">
+      <label>🎟 VSTUPENKA ČÍSLO</label>
+      <code id="serial">NNN-FAIL-GOON</code>
+      <small>Platí do: dokud si Majmi nenajde holku (= navždy)</small>
+    </div>
+  </div>
+  <div class="marquee"><span>🤡 DÁMY A PÁNOVÉ, VLASTNĚ JEN PÁNOVÉ, DÁMY NEPŘIŠLY 🤡 Dnes v manéži: dva klauni, kteří feedují bez záchranné sítě 🎪 Nonstop Nut November skončil, streak pokračuje 🍌 Nekrmte klauny po půlnoci, budou hrát ranked 🔨 Vstupné: vaše LP 🤡 Majmi má Kai'Su 🦶 FF15 je životní styl 🤡 </span></div>
+</header>
+
+<nav id="nav">
+  <a href="index.html" data-page="prehled">🏠 Přehled</a><a href="hry.html" data-page="hry">📚 Hry</a><a href="sachy.html" data-page="sachy">♟️ Šachy</a><a href="mozkovna.html" data-page="mozkovna">🧠 Mozkovna</a><a href="buildy.html" data-page="buildy">🧪 Buildy</a><span class="subnav" id="subnav"></span>
+  <span class="navsp"></span>
+  <button class="btn small" id="reportBtn">📋 REPORT</button><button class="btn small pink" id="randomLoss">🎲 NÁHODNÁ PROHRA</button>
+</nav>
+
+<main class="shell">
+<div class="statusbar">
+  <div><span class="dot" id="apiDot"></span><span id="apiStatus">Crackuju Riot API…</span></div>
+  <div style="display:flex;gap:6px"><button class="btn" id="refresh">🔨 PRAŠTIT DO TOHO</button><button class="btn pink" id="export">📜 CSV</button></div>
+  <div class="datainfo" id="dataInfo">📅 Načítám, odkdy data jsou…</div>
+</div>
+
+<div class="layout"><div class="main">
+
+<section class="players" data-pg="prehled" id="hraci"><div id="players" style="display:contents">
+  <article class="pcard"><div class="empty">Načítám pacienta 001…</div></article>
+  <article class="pcard"><div class="empty">Načítám pacienta 002…</div></article></div>
+</section>
+<section class="metrics" data-pg="prehled" id="metrics"></section>
+
+<section class="sec" data-pg="prehled" id="livesec" style="display:none">
+  <div class="sechead bam" data-bam="LIVE!"><h2><span class="num">🔴</span>PRÁVĚ HRAJÍ</h2><span class="chip">LIVE ZE SPECTATORU</span></div>
+  <div id="live"></div>
+</section>
+
+<section class="sec" data-pg="prehled" id="blamesec">
+  <div class="sechead bam" data-bam="BAM!"><h2><span class="num">01</span>BLAME-O-METR</h2><span class="chip">KDO ZA TO MŮŽE (VĚDECKY)</span></div>
+  <div class="box glow">
+    <div class="blamebar" id="blamebar"></div>
+    <div class="legend" id="blamelegend"></div>
+    <div class="verdict-big" id="blameverdict">Počítám vinu…</div>
+    <p class="muted small" id="blamenote"></p>
+    <div id="blamedetail"></div>
+  </div>
+  <div class="roast" style="margin-top:18px"><div class="face" id="roastFace">🧪</div><div><strong id="roastTitle">Probíhá vstupní vyšetření.</strong><p id="roastText">Chvilku strpení.</p></div></div>
+</section>
+
+<section class="sec" data-pg="prehled" id="prasesec">
+  <div class="sechead bam" data-bam="CHRO!"><h2><span class="num">🐷</span>NEJVĚTŠÍ PRASATA</h2><span class="chip">POSLEDNÍ HRA + TÝDEN</span></div>
+  <div id="prase"><div class="empty">Hledám prase… 🐽</div></div>
+</section>
+
+<section class="sec" data-pg="sachy" id="chesssec">
+  <div class="sechead bam" data-bam="!!"><h2><span class="num">♟️</span>ŠACHOVÝ KOUTEK</h2><span class="chip">GAME REVIEW JAKO NA CHESS.COM</span></div>
+  <div id="chess"><div class="empty">Stavím figurky… ♟️</div></div>
+</section>
+
+<section class="sec" data-pg="prehled" id="neverasec">
+  <div class="sechead bam" data-bam="OJOJ!"><h2><span class="num">02</span>DŮKAZY NEVĚRY</h2><span class="chip">KDO S KÝM ZASE QUEUENUL?</span></div>
+  <div id="infidelity"><div class="empty">Detektivové hledají otisky na tlačítku Play.</div></div>
+</section>
+
+<section class="sec" data-pg="prehled" id="lpsec">
+  <div class="sechead bam" data-bam="+LP?"><h2><span class="num">📈</span>LP-O-METR &amp; MMR</h2><span class="chip">KOLIK LP JSTE SPÁLILI</span></div>
+  <div class="goon" id="lp"></div>
+</section>
+
+<section class="sec" data-pg="hry" id="histsec">
+  <div class="sechead bam" data-bam="ARCHIV!"><h2><span class="num">📚</span>HISTORIE</h2><span class="chip">VŠECHNY HRY, CO TRACKER KDY VIDĚL</span></div>
+  <div id="history"><div class="empty">Listuju v kronice…</div></div>
+</section>
+
+<section class="sec" data-pg="mozkovna" id="hallsec">
+  <div class="sechead bam" data-bam="WOW!"><h2><span class="num">03</span>SÍŇ SLÁVY &amp; HANBY</h2><span class="chip">KLIKNI = OTEVŘE HRU</span></div>
+  <div class="hall" id="hall"></div>
+</section>
+
+<section class="sec" data-pg="mozkovna" id="goonsec">
+  <div class="sechead"><h2><span class="num">04</span>GOON-O-METR</h2><span class="chip">KDY HRAJETE A PROČ NESPÍTE</span></div>
+  <div class="goon" id="goon"></div>
+</section>
+
+<section class="sec" data-pg="buildy" id="labsec">
+  <div class="sechead"><h2><span class="num">05</span>META BUILDY</h2><span class="chip">OP.GG EMERALD+ · AKTUÁLNÍ PATCH</span></div>
+  <div class="labtabs" id="labtabs"></div>
+  <div class="champs" id="lab"></div>
+</section>
+
+<section class="sec" data-pg="mozkovna" id="statsec">
+  <div class="sechead bam" data-bam="NERD!"><h2><span class="num">📊</span>STATISTIKY NAVÍC</h2><span class="chip">I TY NEJVÍC NICHE</span></div>
+  <div id="stats"><div class="empty">Počítám nerdovské statistiky…</div></div>
+</section>
+
+<section class="sec" data-pg="mozkovna" id="brainsec">
+  <div class="sechead bam" data-bam="HMM!"><h2><span class="num">🧠</span>MOZKOVNA</h2><span class="chip">CHAMPIONI · TILT · TÝDENNÍ SOUHRN</span></div>
+  <div id="brain"><div class="empty">Přemýšlím… 🧠</div></div>
+</section>
+
+<section class="sec" data-pg="hry" id="feedsec">
+  <div class="sechead bam" data-bam="AU!"><h2><span class="num">06</span>PITEVNA</h2><span class="chip">KLIKNI NA HRU = ROZBOR</span></div>
+  <div class="filters" id="filters"></div>
+  <div id="feed"><div class="empty">Server zatím nedodal mrtvoly.</div></div>
+</section>
+
+</div>
+
+<aside class="side">
+  <div class="sbox">
+    <div class="shead"><span>🚇 SUBWAY SURFERS</span><a class="btn small" id="subLink" target="_blank" rel="noopener" href="#">▶ YT</a></div>
+    <div class="subway" id="subway"><div class="subfail">Načítám mozkovou podporu…</div></div>
+    <div class="subcap">Pozornostní podpora pro čtení statistik. TikTok vám ji sežral, tak ji vracíme.</div>
+  </div>
+  <div class="sbox">
+    <div class="shead pink"><span>🦶 KAI'SA NOHA DNE</span><button class="btn small" id="feetNext">DALŠÍ</button></div>
+    <div class="feet" id="feet"><div class="subfail">Načítám Majmiho tapetu…</div></div>
+    <div class="subcap" id="feetCap">Sponzorováno Majmiho historií prohlížeče.</div>
+  </div>
+  <div class="sbox">
+    <div class="shead cyan"><span>💬 HLÁŠKA Z CHATU</span><button class="btn small" id="quoteNext">DALŠÍ</button></div>
+    <div class="sbody" id="quoteday">Načítám hlášky…</div>
+  </div>
+  <div class="sbox">
+    <div class="shead"><span>🎂 DNES MÁ SVÁTEK</span><span>📅</span></div>
+    <div class="sbody" id="svatek">Zjišťuju…</div>
+  </div>
+  <div class="sbox">
+    <div class="shead pink"><span>🍌 NONSTOP NUT NOVEMBER</span><span>STREAK</span></div>
+    <div class="sbody"><div class="nnn" id="nnnDays">—</div><div style="text-align:center" id="nnnText">dní streaku</div></div>
+  </div>
+  <div class="sbox">
+    <div class="shead cyan"><span>🤡 KLAUNSKÁ ORDINACE</span><button class="btn small" id="nextMeme">DALŠÍ</button></div>
+    <div class="sbody" id="meme" style="min-height:84px;font-weight:700"></div>
+  </div>
+  <div class="sbox">
+    <div class="shead"><span>🔮 HOROSKOP PRO PANNY</span><span>(vy oba)</span></div>
+    <div class="sbody" id="horoskop">—</div>
+  </div>
+  <div class="sbox">
+    <div class="shead pink"><span>📨 INBOX</span><span>0 NOVÝCH</span></div>
+    <div class="sbody"><b>Riot:</b> „Tvůj report byl vyřízen.“ (nebyl)<br><b>Máma:</b> „Večeře je studená.“<br><b>Holky:</b> 0 zpráv. Prázdno jak vaše vision score.</div>
+  </div>
+  <div class="sbox">
+    <div class="shead cyan"><span>📊 FAKT DNE</span><span>100 % PRAVDA</span></div>
+    <div class="sbody" id="fakt">—</div>
+  </div>
+  <div class="sbox">
+    <div class="shead"><span>👮 HLÁŠENÍ DOZORCE</span><span>TOP SECRET</span></div>
+    <div class="sbody" id="warden">—</div>
+  </div>
+</aside>
+</div>
+
+<footer>
+  <span class="curtain">KONEC PŘEDSTAVENÍ!</span>
+  TrackerCracker™ není tracker, je to cirkus. Vy jste klauni.<br>
+  Data z Riot Games API, meta buildy z op.gg (Emerald+), svátky z abalin.net. Neoficiální fan projekt, není schválen ani podporován Riot Games. League of Legends je ochranná známka Riot Games, Inc.<br>
+  🤖 Certifikovaný AI slop. Všechny urážky jsou míněny s láskou. Té máte stejně nedostatek.
+</footer>
+</main>
+<button id="toTop" title="Nahoru">▲</button>
+
+<div class="modal" id="modal">
+  <div class="win">
+    <div class="titlebar"><span id="modalTitle">🎞 PROMÍTÁNÍ</span><span class="btns"><span id="modalClose" style="cursor:pointer">×</span></span></div>
+    <div class="content" id="modalBody"></div>
+  </div>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="crayon"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"><animate attributeName="seed" values="1;2;3;4" dur="0.6s" repeatCount="indefinite"/></feTurbulence><feDisplacementMap in="SourceGraphic" scale="4"/></filter></svg>
+<script type="module" src="js/app.js?v=08-12-2026-19:40"></script>
+</body>
+</html>

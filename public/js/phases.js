@@ -202,3 +202,19 @@ export function botSplit(match, timeline, duoPuuids, story) {
   story.botSplit = { adcDeaths: a, supDeaths: s, adcKills, adcWon };
   if (s >= 2 * Math.max(1, a) || (adcWon && s > a)) { story.tags = (story.tags || []).filter(t => t !== 'BOT GAP'); story.tags.includes('SUP GAP') || story.tags.push('SUP GAP'); }
 }
+
+// Jungler nese největší tlak na mapě (objektivy, ganky, countery, tempo). Když hru přitom nesl,
+// nemá dostávat většinu viny jen proto, že všechny objektivy počítáme za něj. Domino po objektivu jde za týmem.
+export function junglePressure(story) {
+  if (!story?.narrative) return;
+  const jg = story.phases?.players?.find(p => p.role === 'JUNGLE'); if (!jg) return;
+  const v = jg.verdict, f = v === 'carry' ? 0.35 : v === 'lane' ? 0.6 : 0.85;
+  const why = v === 'carry' ? 'hru nesl' : v === 'lane' ? 'svoji část mapy vyhrával' : null;
+  for (const b of story.narrative) {
+    if (b.title === 'DOMINO EFEKT' && b.who === jg.key) { b.who = 'team'; continue; }
+    if (b.who !== jg.key || !(b.weight > 0)) continue;
+    b.weight = +(b.weight * f).toFixed(2);
+    if (why && !b.text.includes('(Jungler')) b.text += ` (Jungler má na mapě největší tlak a ${why}, takže tahle vina je krácená.)`;
+  }
+  story.jgPressure = { key: jg.key, verdict: v, f };
+}

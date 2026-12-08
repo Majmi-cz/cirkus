@@ -820,13 +820,18 @@ window.tcCard = shareCard;
 // ---------------------------------------------------------------- mobilní navigace: spodní lišta + vysouvací menu
 function initMobileNav() {
   const nav = $('nav'); if (!nav || $('mnav')) return;
-  const links = [...nav.querySelectorAll('a[href^="#"]')].map(a => { const [ic, ...t] = a.textContent.trim().split(' '); return { href: a.getAttribute('href'), ic, t: t.join(' ') }; });
-  const main = ['#blamesec', '#prasesec', '#chesssec', '#lpsec'].map(h => links.find(l => l.href === h)).filter(Boolean);
+  const split = a => { const [ic, ...t] = a.textContent.trim().split(' '); return { href: a.getAttribute('href'), ic, t: t.join(' '), page: a.dataset.page }; };
+  const pageLinks = [...nav.querySelectorAll('a[data-page]')].map(split);
+  const pg = document.body.dataset.page || 'prehled';
+  const secLinks = [...document.querySelectorAll(`section.sec[data-pg="${pg}"]`)].filter(x => x.id !== 'livesec').map(x => { const h2 = x.querySelector('h2'); const ic = h2?.querySelector('.num')?.textContent.trim() || '•'; return { href: '#' + x.id, ic: /\d/.test(ic) ? '📌' : ic, t: (h2?.textContent || x.id).replace(ic, '').trim() }; });
+  const links = [...pageLinks, ...secLinks];
+  const main = pageLinks.filter(l => l.page !== 'buildy');
   const bar = document.createElement('nav'); bar.id = 'mnav';
-  bar.innerHTML = main.map(l => `<a href="${l.href}"><i>${l.ic}</i><span>${esc(l.t)}</span></a>`).join('') + '<button type="button" id="mnavMore"><i>☰</i><span>Víc</span></button>';
+  bar.innerHTML = main.map(l => `<a href="${l.href}"${l.page === pg ? ' class="on"' : ''}><i>${l.ic}</i><span>${esc(l.t)}</span></a>`).join('') + '<button type="button" id="mnavMore"><i>☰</i><span>Víc</span></button>';
   const sheet = document.createElement('div'); sheet.id = 'msheet';
   sheet.innerHTML = `<div class="mback"></div><div class="mpanel"><div class="mgrab"></div><div class="mtitle">KAM V MANÉŽI?</div>
-    <div class="mgrid">${links.map(l => `<a href="${l.href}"><i>${l.ic}</i><span>${esc(l.t)}</span></a>`).join('')}</div>
+    <div class="mgrid">${pageLinks.map(l => `<a href="${l.href}"${l.page === pg ? ' class="on"' : ''}><i>${l.ic}</i><span>${esc(l.t)}</span></a>`).join('')}</div>
+    ${secLinks.length > 1 ? `<div class="mtitle" style="font-size:18px;margin-top:12px">NA TÉHLE STRÁNCE</div><div class="mgrid">${secLinks.map(l => `<a href="${l.href}"><i>${l.ic}</i><span>${esc(l.t)}</span></a>`).join('')}</div>` : ''}
     <div class="mact"><button type="button" class="btn small" data-m="reportBtn">📋 REPORT</button><button type="button" class="btn small pink" data-m="randomLoss">🎲 NÁHODNÁ PROHRA</button><button type="button" class="btn small" data-m="top">⬆ NAHORU</button></div></div>`;
   document.body.append(bar, sheet);
   const open = v => { sheet.classList.toggle('open', v); document.documentElement.classList.toggle('mlock', v); };
@@ -838,9 +843,9 @@ function initMobileNav() {
   sheet.querySelector('.mpanel').addEventListener('touchend', e => { if (y0 != null && e.changedTouches[0].clientY - y0 > 70) open(false); y0 = null; }, { passive: true });
   // zvýraznění sekce, kde právě jsi
   const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; const h = '#' + e.target.id;
-    document.querySelectorAll('#mnav a, #msheet a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === h));
-    $('mnavMore').classList.toggle('on', !main.some(l => l.href === h)); }), { rootMargin: '-40% 0px -55% 0px' });
-  links.forEach(l => { const s = document.querySelector(l.href); if (s) io.observe(s); });
+    document.querySelectorAll('#msheet a[href^="#"]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === h)); }), { rootMargin: '-40% 0px -55% 0px' });
+  secLinks.forEach(l => { const s = document.querySelector(l.href); if (s) io.observe(s); });
+  sheet.querySelectorAll('a').forEach(a => a.dataset.page === undefined && pageLinks.some(p => p.href === a.getAttribute('href')) && a.classList.toggle('on', pageLinks.find(p => p.href === a.getAttribute('href')).page === pg));
   // lišta se schová při scrollu dolů, ukáže při scrollu nahoru
   let last = scrollY; addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - last) > 12) { bar.classList.toggle('hide', y > last && y > 300 && !sheet.classList.contains('open')); last = y; } }, { passive: true });
 }
@@ -890,6 +895,8 @@ function renderJourney() {
 
 // ---------------------------------------------------------------- 🎧 playlisty pro mainy (veřejné playlisty na Spotify)
 const PLAYLISTS = [
+  { who: 'Kruci', label: 'Kololečku (Renhův playlist)', id: '5DN2JeFBYai1IeMzIi1O6o' },
+  { who: 'Kruci', label: 'Kololečku CZECH (Renhův playlist)', id: '0qWcs5X1190jW48QbPpzk4' },
   { who: 'Majmi', label: "Kai'Sa: K/DA všechny songy", id: '2EBm0STuNlIwHamwszERg8' },
   { who: 'Majmi', label: 'Tryhard League of Legends', id: '0osDQJKNelcMcsWhaMukwj' },
   { who: 'Kruci', label: '1v9 League of Legends', id: '0RDWdfkt3IUBoZysx1kcr8' },
@@ -922,20 +929,20 @@ const SIDE_GEN = [
   () => { const { gs } = sideData(); const w = gs.filter(g => g.win).length; return { h: '📈 BURZA LP', c: 'cyan', b: `Akcie <b>DUO-CIRKUS</b>: ${gs.length ? (w / gs.length >= 0.5 ? '🟢 +' : '🔴 −') + Math.abs(Math.round((w / gs.length - 0.5) * 200)) + ' %' : '—'}<br>Analytici doporučují: <b>${gs.length && w / gs.length >= 0.5 ? 'DRŽET' : 'PRODAT A JÍT VEN'}</b>.` }; },
   () => ({ h: '🧠 TIP KOUČE', c: '', b: pickR(['Ward stojí 0 goldu. Šedá obrazovka stojí 30 sekund života. Spočítej si to.', 'Když nevidíš junglera, je za tebou. Vždycky.', 'Flash do zdi je taky flash. Jen trochu smutnější.', 'Ping „?“ na vlastního junglera zvyšuje winrate o 0 %. Ověřeno.', 'Baron v 20. minutě bez vize je hazard. Kasino aspoň dává drinky zdarma.', 'Recall před drakem, ne během draka.', 'Nejlepší build je ten, ve kterém neumřeš.']) }),
   () => { const { P } = sideData(); const k = P('Majmi', p => p.champion).filter(c => c === 'Kaisa').length; return { h: "🦶 KAI'SA-METR", c: 'pink', b: `Her na Kai'Se: <b>${k}</b><br>Nohou na tapetě: <b>∞</b><br>Poměr: znepokojivý.` }; },
-  () => ({ h: '🗞 BREAKING NEWS', c: 'cyan', b: pickR(['Vědci potvrdili: support, který hraje Yuumi, není support, ale příslušenství.', 'Riot oznámil nový mód: <b>Majmi vs. vlastní tým</b>. Hraje se denně.', 'Jungler byl spatřen na botlane. Policie vyšetřuje, jestli to nebyl omyl.', 'Studie: 9 z 10 FF15 hlasování začal někdo, kdo umřel třikrát do 5. minuty.', 'Renho údajně viděl vlastní ward. Zatím nepotvrzeno.']) }),
+  () => ({ h: '🗞 BREAKING NEWS', c: 'cyan', b: pickR(['Vědci potvrdili: support, který hraje Yuumi, není support, ale příslušenství.', 'Riot oznámil nový mód: <b>Majmi vs. vlastní tým</b>. Hraje se denně.', 'Jungler byl spatřen na botlane. Policie vyšetřuje, jestli to nebyl omyl.', 'Studie: 9 z 10 FF15 hlasování začal někdo, kdo umřel třikrát do 5. minuty.', 'Analytici varují: botlane jde do bága už od 3. minuty. Trend pokračuje.', 'Renho údajně viděl vlastní ward. Zatím nepotvrzeno.']) }),
   () => ({ sticker: pickR(['GG EZ', 'FF15?', 'JG DIFF', '0/10 NOHY', 'KLAUN', 'NO FLASH', 'REPORT JG', '?', 'MID OR FEED', 'BOT GAP', 'S+++', 'TILT', 'LP HELL', 'INT?', 'KAI\'SA ❤', 'WARD PLS']), rot: Math.round(Math.random() * 24 - 12), col: pickR(['#ffcc00', '#ff5fa2', '#2a6fdb', '#22a447', '#7b3fe4', '#ff8a00', '#e8262b']) }),
   () => { const { gs, P } = sideData(); const de = P('Majmi', p => p.deaths).concat(P('Kruci', p => p.deaths)).reduce((a, b) => a + b, 0); return { h: '⚰️ HŘBITOV', c: '', b: `Celkem smrtí v načtených hrách: <b>${de}</b>.<br>To je ${Math.round(de * 0.5)} minut šedé obrazovky. Za tu dobu se dá uvařit ${Math.max(1, Math.round(de / 20))}× guláš.` }; },
   () => ({ h: '🎰 ŠTĚSTÍČKO', c: 'pink', b: `Dnešní šance na výhru: <b>${Math.floor(Math.random() * 40) + 30} %</b><br>Šance, že jungler přijde na bot: <b>${Math.floor(Math.random() * 6)} %</b>` }),
   () => ({ h: '📜 ZÁKONÍK CIRKUSU', c: 'cyan', b: pickR(['§1 Kdo první napíše FF, ten první umře.', '§2 Kai\'Sa se nebanuje. Nikdy.', '§3 Kdo nekoupí control ward, platí pivo.', '§4 Smite steal se počítá jako vyhraný drak. Emočně.', '§5 Po druhé prohře se jde spát. (Nikdo to nedodržuje.)']) }),
   () => { const { gs } = sideData(); const g = gs[Math.floor(Math.random() * gs.length)]; if (!g) return null; const p = g.players[0]; return { h: '🎞 Z ARCHIVU', c: '', b: `${new Date(g.gameCreation).toLocaleDateString('cs-CZ')}: ${nick(p.name)} na ${esc(p.champion)} šel <b>${p.kills}/${p.deaths}/${p.assists}</b> a ${g.win ? 'vyhrál' : 'prohrál'}. ${g.win ? 'Pamatujeme.' : 'Odpouštíme. Nezapomínáme.'}`, click: g.gameId }; },
-  () => ({ h: '☎️ LINKA DŮVĚRY', c: 'pink', b: pickR(['Prohrál jsi 5 her v řadě? Volej 1-800-UNINSTALL.', 'Jungler ti nepřišel na gank? Nejsi sám. Nikdo nejsi sám. Kromě botlane.', 'Support ti ukradl kill? Je to normální. Bolí to, ale je to normální.']) }),
+  () => ({ h: '☎️ LINKA DŮVĚRY', c: 'pink', b: pickR(['Prohrál jsi 5 her v řadě? Volej 1-800-UNINSTALL.', 'Jde ti to celé do bága? Nejsi první ani poslední. Dej si vodu a jednu hru navíc nehraj.', 'Jungler ti nepřišel na gank? Nejsi sám. Nikdo nejsi sám. Kromě botlane.', 'Support ti ukradl kill? Je to normální. Bolí to, ale je to normální.']) }),
   () => ({ h: '🌡 POČASÍ NA RIFTU', c: 'cyan', b: pickR(['Na botlane očekáváme přeháňky divů pod věží.', 'Ve střední lajně jasno, mid je zase AFK.', 'V jungli hustá mlha. Vize nulová, jako obvykle.', 'Nad Baronem bouřky, doporučujeme nefacecheckovat.']) }),
   () => { const { P } = sideData(); const cs = P('Majmi', p => p.cspm).filter(Boolean); return { h: '🌾 FARMA', c: '', b: cs.length ? `Majmiho průměr: <b>${(cs.reduce((a, b) => a + b, 0) / cs.length).toFixed(1)} CS/min</b>.<br>Profík by měl 9. Kráva na pastvě má víc.` : 'Farma zatím zavřená.' }; },
   () => ({ sticker: pickR(['🤡', '🎪', '🐷', '🦶', '♟️', '💀', '🍌', '🔨', '🧠', '📉']), rot: Math.round(Math.random() * 40 - 20), col: '#fff', big: true }),
   () => ({ h: '🎵 TOP HITY TÝDNE', c: 'pink', b: '1. „Jungle diff“ (remix)<br>2. „Where is my support“<br>3. „FF at 15“ ft. tým<br>4. „Kai\'Sa W miss“ (instrumental)' }),
   () => ({ h: '🔍 HLEDÁ SE', c: '', b: pickR(['<b>Ward v river bushi.</b> Naposledy viděn v roce 2019. Odměna: 75 goldu.', '<b>Jungler.</b> Odešel farmit kempy a už se nevrátil.', '<b>Smysl života</b> po čtvrté prohře v řadě.', '<b>Flash.</b> Byl použit na útěk před minionem.']) }),
   () => { const { d } = sideData(); const p = (d.players || [])[Math.floor(Math.random() * (d.players || []).length)]; return p?.solo ? { h: '🏅 RANK CHECK', c: 'cyan', b: `${nick(p.gameName)}: <b>${p.solo.tier} ${p.solo.rank}</b>, ${p.solo.leaguePoints} LP.<br>${p.solo.wins + p.solo.losses} her tuhle sezónu. Kdyby to byly hodiny v posilovně, byl by z toho Arnold.` } : null; },
-  () => ({ h: '🍕 MENU KANTÝNY', c: '', b: 'Polévka: <b>slzy po prohře</b><br>Hlavní chod: <b>bot gap s hranolkami</b><br>Dezert: <b>FF15 dortík</b>' }),
+  () => ({ h: '🍕 MENU KANTÝNY', c: '', b: 'Polévka: <b>slzy po prohře</b><br>Hlavní chod: <b>bot gap s hranolkami</b><br>Dezert: <b>FF15 dortík</b><br>Kuchař šel do bága, vaří se z polotovarů.' }),
   () => ({ h: '💡 VĚDĚLI JSTE, ŽE…', c: 'pink', b: pickR(['…Baron má víc vize než celý váš tým dohromady?', '…minion umírá v průměru 18 sekund po spawnu? Ty o něco později, ale ne o moc.', '…„?“ ping byl vynalezen jako forma terapie? Nefunguje.', '…Riot ukládá každý váš flash do zdi? Je to v timeline. My víme.']) }),
   () => ({ h: '📝 BINGO', c: 'cyan', b: '<div class="bingo">' + ['FF15', 'jg AFK', '?', 'Yuumi', 'steal', 'int', 'gg ez', 'dive', 'report'].sort(() => Math.random() - 0.5).map(x => `<span${Math.random() < 0.4 ? ' class="x"' : ''}>${x}</span>`).join('') + '</div>' })
 ];
@@ -1012,12 +1019,55 @@ function initSideFill() {
   addEventListener('resize', fill); setTimeout(fill, 2000);
 }
 
+// ---------------------------------------------------------------- 🐷 PRASATA NAVŽDY: každý, kdo kdy dostal Cracker score 0. Web si je pamatuje natrvalo.
+const PF_KEY = 'tc-pig-forever';
+function renderPigForever() {
+  const sec = $('prasesec'), d = window.tcData?.(); if (!sec || !d) return;
+  let wall = {}; try { wall = JSON.parse(localStorage.getItem(PF_KEY) || '{}'); } catch {}
+  for (const g of d.games || []) {
+    if (g.remake) continue;
+    for (const o of g.others || []) {
+      if (typeof o.score !== 'number' || o.score > 0) continue;
+      const k = g.gameId + '|' + o.name;
+      wall[k] = { gid: g.gameId, t: g.gameCreation, win: g.win, name: o.name, tag: o.tag, champion: o.champion, role: o.role, k: o.k, d: o.d, a: o.a, mine: o.mine, duo: o.duo };
+    }
+  }
+  try { localStorage.setItem(PF_KEY, JSON.stringify(wall)); } catch {}
+  const list = Object.values(wall).sort((a, b) => b.t - a.t);
+  let el = $('pigforever'); if (!el) { el = document.createElement('div'); el.id = 'pigforever'; sec.append(el); }
+  const sig = list.map(x => x.gid + x.name).join(','); if (el.dataset.sig === sig) return; el.dataset.sig = sig;
+  el.innerHTML = `<h4 class="h4">🐷 PRASATA NAVŽDY <small class="muted">(každý, kdo kdy dostal Cracker score 0; odsud už nikdo nezmizí)</small></h4>${list.length ? `<div class="pfwall">${list.map(x => `<div class="pfcard${x.duo ? ' duo' : ''}" onclick="jumpGame('${esc(x.gid)}')" data-tip="${esc((x.mine ? 'Ve vašem týmu' : 'V nepřátelském týmu') + (x.win ? ', výhra' : ', prohra') + '. Klikni pro rozbor hry.')}"><img src="${DD}/cdn/${ddv}/img/champion/${esc(x.champion)}.png" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><b>${esc(x.duo ? nick(x.name) : x.name)}</b><span>${esc(x.champion)} · ${x.k}/${x.d}/${x.a}</span><small>${new Date(x.t).toLocaleDateString('cs-CZ')} · score 0</small></div>`).join('')}</div>` : '<p class="muted">Zatím nikdo neklesl až na nulu. Ještě.</p>'}`;
+}
+
+// ---------------------------------------------------------------- stránky (index, hry, šachy, mozkovna, buildy)
+const PAGE = () => document.body.dataset.page || 'prehled';
+const PAGE_FILE = { prehled: 'index.html', hry: 'hry.html', sachy: 'sachy.html', mozkovna: 'mozkovna.html', buildy: 'buildy.html' };
+const secLabel = s => (s.querySelector('h2')?.textContent || s.id).replace(/^\s*\d+\s*/, '').replace(/^[^\p{L}]*/u, '').trim();
+function initPages() {
+  const pg = PAGE();
+  document.querySelectorAll('#nav a[data-page]').forEach(a => a.classList.toggle('cur', a.dataset.page === pg));
+  const sub = $('subnav');
+  if (sub) {
+    const secs = [...document.querySelectorAll(`section.sec[data-pg="${pg}"]`)].filter(s => s.id !== 'livesec');
+    sub.innerHTML = secs.length > 1 ? secs.map(s => `<a href="#${s.id}">${esc(secLabel(s).split(' ')[0] === '' ? s.id : secLabel(s))}</a>`).join('') : '';
+  }
+  // odkazy z jiných stránek: #jg=<hra>, #jm=<hra>|<hráč>|<čas>
+  const h = decodeURIComponent(location.hash.slice(1));
+  const m = h.match(/^(jg|jm)=(.+)$/);
+  if (m) {
+    const [gid, who, t] = m[2].split('|');
+    let n = 0; const iv = setInterval(() => { if (document.getElementById('g-' + gid) || ++n > 120) { clearInterval(iv); if (n > 120) return; m[1] === 'jm' ? window.jumpMove(gid, who, +t) : window.jumpGame(gid); } }, 250);
+  }
+}
+const onPage = id => { const el = document.getElementById(id); return el && el.closest('[data-pg]')?.dataset.pg === PAGE(); };
+
 // ---------------------------------------------------------------- skok na konkrétní tah v rozboru hry
 window.jumpMove = (gid, who, t) => {
+  if (!onPage('feedsec')) { location.href = 'hry.html#jm=' + encodeURIComponent([gid, who || '', t].join('|')); return; }
   window.jumpGame?.(gid);
   let n = 0; const iv = setInterval(() => {
     const g = document.getElementById('g-' + gid), el = g && [...g.querySelectorAll('.move')].find(x => x.dataset.t == String(t) && (!who || x.dataset.who === who));
-    if (el || ++n > 40) { clearInterval(iv); if (!el) return; const det = el.closest('details'); det && (det.open = true); el.scrollIntoView({ behavior: 'auto', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+    if (el || ++n > 200) { clearInterval(iv); if (!el) return; const det = el.closest('details'); det && (det.open = true); el.scrollIntoView({ behavior: 'auto', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
   }, 100);
 };
 
@@ -1040,16 +1090,16 @@ window.tcOpenSection = id => { const sec = document.getElementById(id); if (sec?
 
 // ---------------------------------------------------------------- rychlá navigace: okamžitý skok, klávesy 1–9/0, [ ] a T
 function initFastNav() {
-  const links = [...document.querySelectorAll('#nav a[href^="#"]')];
+  const links = [...document.querySelectorAll('#nav a[data-page], #nav a[href^="#"]')];
   links.forEach((a, i) => { if (i < 10) { a.dataset.key = String((i + 1) % 10); a.title = `Klávesa ${(i + 1) % 10}`; } });
   const go = id => { if (!id) return; window.tcOpenSection(id); const el = document.getElementById(id); el && el.scrollIntoView({ behavior: 'auto', block: 'start' }); history.replaceState(null, '', '#' + id); };
   document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a || !a.closest('#nav, #mnav, #msheet')) return; const id = a.getAttribute('href').slice(1); if (!id) return; e.preventDefault(); go(id); }, true);
-  const secs = () => [...document.querySelectorAll('section.sec, #hraci')].filter(s => s.offsetParent !== null);
+  const secs = () => [...document.querySelectorAll('section.sec, #hraci')].filter(s => s.offsetParent !== null || s.getClientRects().length);
   document.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.getElementById('modal')?.classList.contains('open')) return;
     // česká klávesnice: horní řada dává ě š č ř…, proto se bere fyzická klávesa (e.code), ne znak
     const dig = (e.code || '').match(/^(?:Digit|Numpad)([0-9])$/)?.[1] ?? (/^[0-9]$/.test(e.key) ? e.key : null);
-    if (dig != null) { const a = links.find(x => x.dataset.key === dig); if (a) { e.preventDefault(); go(a.getAttribute('href').slice(1)); } }
+    if (dig != null) { const a = links.find(x => x.dataset.key === dig); if (a) { e.preventDefault(); const hr = a.getAttribute('href'); hr.startsWith('#') ? go(hr.slice(1)) : a.dataset.page !== PAGE() && (location.href = hr); } }
     else if (e.key === ']' || e.key === '[' || e.code === 'BracketRight' || e.code === 'BracketLeft') { const fw = e.key === ']' || (e.key !== '[' && e.code === 'BracketRight'); const ss = secs(), y = 80; let i = ss.findIndex(s => s.getBoundingClientRect().top > y + 5); if (i < 0) i = ss.length; const tgt = fw ? ss[i] : ss[Math.max(0, i - 2)]; tgt && go(tgt.id); }
     else if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') scrollTo({ top: 0, behavior: 'auto' });
   });
@@ -1060,11 +1110,13 @@ export function initExtra() {
   initMobileNav();
   initSideFill();
   initPlaylists();
+  initPages();
   initCollapsibles();
   initFastNav();
+  setInterval(renderPigForever, 3000); setTimeout(renderPigForever, 2500);
   setInterval(renderJourney, 3000); setTimeout(renderJourney, 1500);
   setInterval(() => { renderChess(); renderBrain(); }, 2500); setTimeout(() => { renderChess(); renderBrain(); }, 800);
-  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st21/')).forEach(r => c.delete(r)))); } catch {}
+  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st22/')).forEach(r => c.delete(r)))); } catch {}
   initTips();
   if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
   document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });

@@ -160,3 +160,22 @@ section.sec{scroll-margin-top:64px}
 #nav a:hover,#nav a.on{transform:none}
 #nav .btn{flex:none;white-space:nowrap;font-size:13px;padding:3px 8px}
 #nav .navsp{min-width:6px}
+/* v6 stránky: každá stránka ukáže jen svoje sekce */
+body[data-page="prehled"] [data-pg]:not([data-pg="prehled"]){display:none!important}
+body[data-page="hry"] [data-pg]:not([data-pg="hry"]){display:none!important}
+body[data-page="sachy"] [data-pg]:not([data-pg="sachy"]){display:none!important}
+body[data-page="mozkovna"] [data-pg]:not([data-pg="mozkovna"]){display:none!important}
+body[data-page="buildy"] [data-pg]:not([data-pg="buildy"]){display:none!important}
+#nav a[data-page]{font-size:15px;padding:3px 10px;border-radius:999px}
+#nav a[data-page].cur{background:var(--yellow);color:var(--ink)}
+#nav .subnav{display:flex;gap:2px;margin-left:8px;padding-left:8px;border-left:2px solid #ffcc0055}
+#nav .subnav a{font-size:13px;opacity:.85}
+#pigforever{margin-top:16px}
+.pfwall{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pfcard{background:#ffd9e6;border:3px solid var(--ink);border-radius:14px;padding:8px;text-align:center;cursor:pointer;box-shadow:3px 3px 0 var(--ink);transform:rotate(-1deg)}
+.pfcard:nth-child(2n){transform:rotate(1.2deg)}
+.pfcard:hover{transform:scale(1.05)}
+.pfcard.duo{background:#ffe7c7}
+.pfcard img{width:48px;height:48px;border-radius:50%;border:3px solid var(--ink);filter:grayscale(.3)}
+.pfcard b{display:block;font:18px var(--head);letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pfcard span,.pfcard small{display:block;font-size:13px}
