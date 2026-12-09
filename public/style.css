@@ -179,3 +179,6 @@ body[data-page="buildy"] [data-pg]:not([data-pg="buildy"]){display:none!importan
 .pfcard img{width:48px;height:48px;border-radius:50%;border:3px solid var(--ink);filter:grayscale(.3)}
 .pfcard b{display:block;font:18px var(--head);letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pfcard span,.pfcard small{display:block;font-size:13px}
+.chessrev{margin-top:18px}
+.chessrev h3{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#chessGame{font:15px var(--body);border:3px solid var(--ink);border-radius:10px;padding:4px 8px;max-width:100%}

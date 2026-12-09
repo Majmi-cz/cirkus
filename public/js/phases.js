@@ -197,6 +197,8 @@ export function botSplit(match, timeline, duoPuuids, story) {
   const W = b.weight, wA = W * (a / (a + s)) * (adcWon ? 0.5 : 1), wS = W * (s / (a + s));
   const who = p => (duoPuuids.includes(p.puuid) ? p.riotIdGameName : 'r:' + p.teamPosition);
   b.who = who(adc); b.weight = +wA.toFixed(2);
+  // ADC v těch 2v2 vůbec neumřel, nebo lajnu vyhrával: „prohráno“ by byla lež
+  if (a === 0 || adcWon) { b.title = a === 0 ? `BOT 2v2: UMÍRAL JEN SUPPORT (${s}×)` : `BOT 2v2: UMÍRAL HLAVNĚ SUPPORT (${s}×)`; b.icon = '🩸'; if (a === 0) { b.weight = 0; b.tone = 'neutral'; } }
   b.text += ` Smrti v těch 2v2: ${adc.championName} ${a}×, ${sup.championName} ${s}×${adcWon ? `. ${adc.championName} přitom svůj souboj vyhrával (${adcKills} ${adcKills === 1 ? 'kill' : adcKills < 5 ? 'killy' : 'killů'} na botlane), takže jeho díl je poloviční` : ''}.`;
   if (wS > 0) story.narrative.push({ t: b.t + 1, time: b.time, icon: '🩸', title: `SUPPORT UMÍRAL V 2v2 (${s}×)`, text: `${sup.riotIdGameName} (${sup.championName}) umřel v prohraných 2v2 na botu ${s}× z ${a + s}. Tahle část viny za prohranou lajnu jde za ním.`, who: who(sup), weight: +wS.toFixed(2), tone: 'bad' });
   story.botSplit = { adcDeaths: a, supDeaths: s, adcKills, adcWon };
@@ -217,4 +219,34 @@ export function junglePressure(story) {
     if (why && !b.text.includes('(Jungler')) b.text += ` (Jungler má na mapě největší tlak a ${why}, takže tahle vina je krácená.)`;
   }
   story.jgPressure = { key: jg.key, verdict: v, f };
+}
+
+// Co bylo dobré: multikilly, first blood, shutdowny, solo killy duo hráčů, objektivy a věže pro vás, ace.
+export function goodMoments(match, timeline, duoPuuids, story) {
+  const ps = match?.info?.participants; if (!ps || !story?.narrative) return;
+  const me = ps.find(p => duoPuuids.includes(p.puuid)); if (!me) return;
+  const team = me.teamId, P = Object.fromEntries(ps.map(p => [p.participantId, p]));
+  const evs = (timeline?.info?.frames || []).flatMap(f => f.events || []);
+  const clock = t => `${Math.floor(t / 60000)}:${String(Math.floor(t / 1000) % 60).padStart(2, '0')}`;
+  const who = p => (duoPuuids.includes(p.puuid) ? p.riotIdGameName : 'r:' + (p.teamPosition || 'TEAM'));
+  const nm = p => (duoPuuids.includes(p.puuid) ? ({ majmi: 'Majmi', kruci: 'Renho' }[String(p.riotIdGameName).toLowerCase()] || p.riotIdGameName) : p.riotIdGameName) + ` (${p.championName})`;
+  const add = (t, icon, title, text, p) => { if (story.narrative.some(n => n.title === title && Math.abs((n.t || 0) - t) < 20000)) return; story.narrative.push({ t, time: clock(t), icon, title, text, who: p ? who(p) : 'team', weight: 0, tone: 'good' }); };
+  const MULTI = { 2: 'DOUBLE KILL', 3: 'TRIPLE KILL', 4: 'QUADRA KILL', 5: 'PENTAKILL' };
+  for (const e of evs) {
+    const k = P[e.killerId];
+    if (e.type === 'CHAMPION_SPECIAL_KILL' && k?.teamId === team) {
+      if (e.killType === 'KILL_MULTI' && e.multiKillLength >= 2) add(e.timestamp, '🔥', MULTI[Math.min(5, e.multiKillLength)], `${nm(k)} dal ${MULTI[Math.min(5, e.multiKillLength)].toLowerCase()}.`, k);
+      if (e.killType === 'KILL_FIRST_BLOOD') add(e.timestamp, '🩸', 'FIRST BLOOD PRO VÁS', `${nm(k)} vzal first blood.`, k);
+      if (e.killType === 'KILL_ACE') add(e.timestamp, '🧹', 'ACE', 'Celý enemy tým na šedé obrazovce. Tohle je moment na objektiv.', null);
+    }
+    if (e.type === 'CHAMPION_KILL' && k?.teamId === team) {
+      if ((e.shutdownBounty || 0) >= 700) add(e.timestamp, '💰', `SHUTDOWN (${e.shutdownBounty} g)`, `${nm(k)} sebral shutdown za ${e.shutdownBounty} goldu na ${P[e.victimId]?.championName}.`, k);
+      else if (duoPuuids.includes(k.puuid) && !(e.assistingParticipantIds || []).length && e.timestamp < 14 * 60000 && P[e.victimId]?.teamPosition === k.teamPosition) add(e.timestamp, '🗡', 'SOLO KILL', `${nm(k)} sám zabil svého lane soupeře (${P[e.victimId]?.championName}).`, k);
+    }
+    if (e.type === 'ELITE_MONSTER_KILL' && (e.killerTeamId ?? P[e.killerId]?.teamId) === team && e.monsterType !== 'HORDE') {
+      const n = e.monsterType === 'BARON_NASHOR' ? 'BARON' : e.monsterType === 'RIFTHERALD' ? 'HERALD' : e.monsterType === 'ATAKHAN' ? 'ATAKHAN' : (e.monsterSubType || 'DRAK').replace('_DRAGON', '').replace('ELDER', 'ELDER') + ' DRAK';
+      add(e.timestamp, '🐉', `${n} PRO VÁS`, `${P[e.killerId] ? nm(P[e.killerId]) + ' vzal' : 'Tým vzal'} ${n.toLowerCase()}.`, P[e.killerId] || null);
+    }
+    if (e.type === 'BUILDING_KILL' && e.teamId !== team && k && duoPuuids.includes(k.puuid) && e.buildingType === 'TOWER_BUILDING') add(e.timestamp, '🏰', 'VĚŽ', `${nm(k)} sundal věž (${(e.laneType || '').replace('_LANE', '').toLowerCase()}).`, k);
+  }
 }

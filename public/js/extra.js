@@ -649,8 +649,11 @@ export function renderChess() {
     const w = names.map(n => both.filter(g => { const [a, b] = names.map(m => g.story.coach.players.find(x => x.name === m).accuracy); return n === names[0] ? a > b : b > a; }).length);
     duel = `<div class="duel" data-tip="Ve společných hrách: kdo měl vyšší coach přesnost">♟ DUEL V DUO HRÁCH: <b>${esc(nick(names[0]))} ${w[0]}</b> : <b>${w[1]} ${esc(nick(names[1]))}</b> <span class="muted">(${both.length} her)</span></div>`;
   }
-  el.innerHTML = duel + `<div class="chessgrid">${cards}</div>`;
+  el.innerHTML = duel + `<div class="chessgrid">${cards}</div>` + `<div class="chessrev"><h3 class="h4">📋 GAME REVIEW HRY <select id="chessGame">${games.map(g => `<option value="${esc(g.gameId)}"${g.gameId === chessPick ? ' selected' : ''}>${new Date(g.gameCreation).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' })} ${new Date(g.gameCreation).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })} · ${g.win ? 'výhra' : 'prohra'} · ${esc(g.players.map(p => nick(p.name) + ' ' + p.champion).join(', '))}</option>`).join('')}</select></h3><div id="chessReview"></div></div>`;
+  const sel = $('chessGame'), draw = () => { chessPick = sel.value; const g = games.find(x => x.gameId === chessPick) || games[0]; $('chessReview').innerHTML = g ? coachHtml(g) : ''; window.tcTips?.($('chessReview')); };
+  sel.onchange = draw; draw();
 }
+let chessPick = null;
 
 
 // ---------------------------------------------------------------- graf lajny: gold / CS / XP proti lane soupeři minutu po minutě
@@ -1063,6 +1066,8 @@ const onPage = id => { const el = document.getElementById(id); return el && el.c
 
 // ---------------------------------------------------------------- skok na konkrétní tah v rozboru hry
 window.jumpMove = (gid, who, t) => {
+  const cr = $('chessReview');
+  if (cr && cr.offsetParent && chessPick === gid) { const el = [...cr.querySelectorAll('.move')].find(x => x.dataset.t == String(t) && (!who || x.dataset.who === who)); if (el) { const det = el.closest('details'); det && (det.open = true); el.scrollIntoView({ block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); return; } }
   if (!onPage('feedsec')) { location.href = 'hry.html#jm=' + encodeURIComponent([gid, who || '', t].join('|')); return; }
   window.jumpGame?.(gid);
   let n = 0; const iv = setInterval(() => {
@@ -1116,7 +1121,7 @@ export function initExtra() {
   setInterval(renderPigForever, 3000); setTimeout(renderPigForever, 2500);
   setInterval(renderJourney, 3000); setTimeout(renderJourney, 1500);
   setInterval(() => { renderChess(); renderBrain(); }, 2500); setTimeout(() => { renderChess(); renderBrain(); }, 800);
-  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st22/')).forEach(r => c.delete(r)))); } catch {}
+  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st23/')).forEach(r => c.delete(r)))); } catch {}
   initTips();
   if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
   document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });
