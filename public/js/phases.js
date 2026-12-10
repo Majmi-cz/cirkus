@@ -290,5 +290,23 @@ export function fairness(match, duoPuuids, story) {
   if (top && !tp(top)) for (const b of story.narrative) {
     if (b.who === key(top) && b.weight > 0 && /^MRTVÝ, KDYŽ SE HRÁLO O (?!ELDER).*DRAK/.test(b.title)) { b.weight = 0; b.tone = 'neutral'; b.text += ` ${top.championName} nemá teleport, takže u draka stejně nemá co dělat. Bez viny.`; }
   }
-  if (sup) for (const b of story.narrative) if (b.who === key(sup) && b.weight > 0 && b.tone === 'bad' && !b.supBoost) { b.weight = +(b.weight * 1.5).toFixed(2); b.supBoost = true; }
+  // Impakt role: každá role odpovídá za něco jiného. Support za vizi, roam, engage a peel a za objektivy (je u nich s junglerem),
+  // jeho smrt ale stojí míň goldu než smrt carry. ADC/mid nesou damage, takže jejich smrti bolí víc. Top je na ostrově.
+  const CAT = [
+    ['tým', /VIZE|NEROAMUJE|ENGAGE|ODEŠEL OD ADC|PASIVNÍ|ŽÁDNÉ CC|SÁM \dv\d|UTEKL/],
+    ['objektivy', /DRAK|BARON|HERALD|SOUL|NEPŘIŠEL/],
+    ['smrti', /SOLO-KILLNUT|UMÍR|PROHRÁNO|DO \d+\. MINUTY|GAP|DIFF|BOD ZLOMU|THROW/],
+  ];
+  const K = {
+    tým:       { UTILITY: 1.5, JUNGLE: 1.2, MIDDLE: 0.9, TOP: 0.7, BOTTOM: 0.7 },
+    objektivy: { JUNGLE: 1.3, UTILITY: 1.15, MIDDLE: 1.0, BOTTOM: 0.9, TOP: 0.7 },
+    smrti:     { MIDDLE: 1.1, BOTTOM: 1.1, JUNGLE: 1.0, TOP: 0.9, UTILITY: 0.85 },
+  };
+  for (const b of story.narrative) {
+    if (b.tone !== 'bad' || !(b.weight > 0) || b.impact) continue;
+    const p = ps.find(p => p.teamId === team && key(p) === b.who); if (!p) continue;
+    const c = CAT.find(([, re]) => re.test(b.title)); if (!c) continue;
+    const k = K[c[0]][p.teamPosition] ?? 1; if (k === 1) continue;
+    b.weight = +(b.weight * k).toFixed(2); b.impact = { cat: c[0], k };
+  }
 }
