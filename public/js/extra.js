@@ -650,8 +650,8 @@ export function renderChess() {
     const w = names.map(n => both.filter(g => { const [a, b] = names.map(m => g.story.coach.players.find(x => x.name === m).accuracy); return n === names[0] ? a > b : b > a; }).length);
     duel = `<div class="duel" data-tip="Ve společných hrách: kdo měl vyšší coach přesnost">♟ DUEL V DUO HRÁCH: <b>${esc(nick(names[0]))} ${w[0]}</b> : <b>${w[1]} ${esc(nick(names[1]))}</b> <span class="muted">(${both.length} her)</span></div>`;
   }
-  const board = names.map(n => { const xs = games.map(g => g.story.coach.players.find(x => x.name === n)).filter(Boolean); return xs.length ? { n, acc: xs.reduce((a, b) => a + b.accuracy, 0) / xs.length } : null; }).filter(Boolean).sort((a, b) => b.acc - a.acc);
-  const faker = `<div class="fakerbox"><div class="fkgoat">🐐</div><div><h3>ŽEBŘÍČEK ŠACHOVÉHO KOUTKU</h3><ol><li><b>Faker</b> · přesnost 100 % · Elo ∞ · <span class="muted">Unkillable Demon King. Na tenhle žebříček se nikdy nepřihlásil, ale stejně je první.</span></li>${board.map(b => `<li><b>${esc(nick(b.n))}</b> · přesnost ${b.acc.toFixed(1)} % · <span class="muted">${pickR(['pracuje na tom', 'Faker se o tobě nedozví', 'cesta je dlouhá', 'aspoň v top 3', 'Elo ∞ minus hodně'])}</span></li>`).join('')}</ol></div></div>`;
+  const board = names.map(n => { const xs = games.map(g => g.story.coach.players.find(x => x.name === n)).filter(Boolean); return xs.length ? { n, acc: xs.reduce((a, b) => a + b.accuracy, 0) / xs.length } : null; }).filter(Boolean).sort((a, b) => b.acc - a.acc); window.__chessBoard = board;
+  const faker = `<div class="fakerbox"><div class="fkgoat">🐐</div><div><h3>ŽEBŘÍČEK ŠACHOVÉHO KOUTKU</h3><ol>${fakerRow()}${board.map(b => `<li><b>${esc(nick(b.n))}</b> · přesnost ${b.acc.toFixed(1)} % · <span class="muted">${pickR(['pracuje na tom', 'Faker se o tobě nedozví', 'cesta je dlouhá', 'aspoň v top 3', 'Elo ∞ minus hodně'])}</span></li>`).join('')}</ol></div></div>`;
   el.innerHTML = duel + `<div class="chessgrid">${cards}</div>` + `<div class="chessrev"><h3 class="h4">📋 GAME REVIEW HRY <select id="chessGame">${games.map(g => `<option value="${esc(g.gameId)}"${g.gameId === chessPick ? ' selected' : ''}>${new Date(g.gameCreation).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' })} ${new Date(g.gameCreation).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })} · ${g.win ? 'výhra' : 'prohra'} · ${esc(g.players.map(p => nick(p.name) + ' ' + p.champion).join(', '))}</option>`).join('')}</select></h3><div id="chessReview"></div></div>` + faker;
   const sel = $('chessGame'), draw = () => { chessPick = sel.value; const g = games.find(x => x.gameId === chessPick) || games[0]; $('chessReview').innerHTML = g ? coachHtml(g) : ''; window.tcTips?.($('chessReview')); };
   sel.onchange = draw; draw();
@@ -1049,6 +1049,26 @@ function renderRankBoxes() {
     const ex = card.querySelector('.rankbox');
     if (ex) { if (ex.outerHTML !== html) ex.outerHTML = html; } else card.querySelector('.prank')?.insertAdjacentHTML('afterend', html);
   });
+}
+
+// ---------------------------------------------------------------- 🐐 FAKER: skutečný šachový rozbor jeho KR ranked her od 10. 12. 2026
+let FAKER = null, fakerAt = 0;
+function loadFaker() {
+  if (Date.now() - fakerAt < 5 * 60e3) return; fakerAt = Date.now();
+  fetch('api/riot.php?op=pro').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(j => { FAKER = j; document.querySelectorAll('.fkrow').forEach(e => e.outerHTML = fakerRow()); }).catch(() => { FAKER = FAKER || { error: true }; });
+}
+function fakerRow() {
+  loadFaker();
+  const F = FAKER, G = { brilliant: '!!', great: '!', best: '★', blunder: '??', mistake: '?' };
+  const gl = g => g.remake ? '' : `<li class="fkg ${g.win ? 'w' : 'l'}">${g.win ? 'W' : 'L'} · ${esc(g.champ)} ${g.k}/${g.d}/${g.a} · ${g.accuracy != null ? `přesnost <b>${g.accuracy} %</b>` : g.pending ? 'rozbor se počítá…' : '—'}${g.best ? ` · nejlepší tah ${G[g.best.kind] || ''} ${esc(g.best.time)} ${esc(g.best.title)}` : ''}${g.worst ? ` · nejhorší ${G[g.worst.kind] || ''} ${esc(g.worst.time)} ${esc(g.worst.title)}` : ''} <span class="muted">${new Date(g.t).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</span></li>`;
+  if (!F) return `<li class="fkrow"><b>Faker</b> · <span class="muted">načítám jeho KR ranked…</span></li>`;
+  if (F.error) return `<li class="fkrow"><b>Faker</b> · přesnost ? · <span class="muted">Riot API teď Koreu nepustil. Zkusím to později.</span></li>`;
+  const top = (window.__chessBoard || [])[0];
+  const beat = F.n && top && top.acc > F.accuracy ? ` · <span class="m67">${esc(nick(top.n))} má dneska lepší přesnost než Faker 👀</span>` : '';
+  const head = F.n ? `<b>Faker</b> · přesnost <b>${F.accuracy} %</b> · ${F.wins}W ${F.losses}L · <span class="muted">skutečný rozbor ${F.n} ${F.n === 1 ? 'hry' : 'her'} na KR (${esc(F.riotId)}) od 10. 12.</span>${beat}`
+    : `<b>Faker</b> · <span class="muted">od 10. 12. ještě nehrál solo queue na ${esc(F.riotId)}. Rozbor se rozjede s jeho první hrou.</span>`;
+  const list = (F.games.length ? F.games : F.pre).slice(0, 8).map(gl).join('');
+  return `<li class="fkrow">${head}${list ? `<details class="fkd"${F.games.length ? '' : ''}><summary>${F.games.length ? 'jeho hry' : 'poslední hry před startem (nepočítají se)'}</summary><ul>${list}</ul></details>` : ''}</li>`;
 }
 
 // ---------------------------------------------------------------- 🐷 PRASATA NAVŽDY: každý, kdo kdy dostal Cracker score 0. Web si je pamatuje natrvalo.

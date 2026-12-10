@@ -203,3 +203,5 @@ body[data-page="buildy"] [data-pg]:not([data-pg="buildy"]){display:none!importan
 .rankbox b{font:15px var(--head);letter-spacing:.02em;white-space:nowrap}
 @media(max-width:720px){.rankbox{grid-template-columns:1fr 1fr}}
 .impchip{font:12px var(--head);background:#fff;border:2px solid var(--ink);border-radius:8px;padding:0 5px;margin-left:4px;cursor:help}
+.fkd{margin:4px 0 2px}.fkd summary{cursor:pointer;font:13px var(--head);letter-spacing:.04em}
+.fkd ul{margin:4px 0 0;padding-left:16px;font-size:13px}.fkg.w{border-left:4px solid #3c3;padding-left:6px;margin:2px 0}.fkg.l{border-left:4px solid #e33;padding-left:6px;margin:2px 0}
