@@ -270,8 +270,11 @@ export function enrichDamage(match, timeline, duoPuuids, story) {
   };
   for (const b of story.narrative) {
     if (b.tone !== 'bad' || b.dmgAdded) continue;
-    const times = [...new Set([...(b.text.match(/\b\d{1,2}:\d\d\b/g) || []).map(toSec), b.t || 0])];
-    const ks = []; for (const t of times) { const k = kills.find(k => Math.abs(k.timestamp - t) < 1500 && !ks.includes(k)); k && ks.push(k); }
+    const tx = (b.text.match(/\b\d{1,2}:\d\d\b/g) || []).map(toSec), times = tx.length ? [...new Set(tx)] : [b.t || 0];
+    // čí smrti: 2v2/bot → ADC a support, beat konkrétního hráče → jen jeho, jinak kdokoli z týmu
+    const pOf = w => ps.find(p => p.teamId === team && (w === p.riotIdGameName || w === 'r:' + p.teamPosition));
+    const vic = /2v2|BOT/.test(b.title) ? new Set(ps.filter(p => p.teamId === team && ['BOTTOM', 'UTILITY'].includes(p.teamPosition)).map(p => p.participantId)) : pOf(b.who) && !/JUNGLER|GANK|DRAK|HERALD|BARON|OBJEKT/.test(b.title) ? new Set([pOf(b.who).participantId]) : null;
+    const ks = []; for (const t of times) { const k = kills.find(k => Math.abs(k.timestamp - t) < 1500 && !ks.includes(k) && (!vic || vic.has(k.victimId))); k && ks.push(k); }
     const lines = ks.slice(0, 3).map(dmgLine).filter(Boolean);
     if (lines.length) { b.text += ` 💥 Damage: ${lines.join('; ')}${ks.length > 3 ? ' …' : ''}.`; b.dmgAdded = true; }
   }

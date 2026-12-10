@@ -1025,6 +1025,32 @@ function initSideFill() {
   addEventListener('resize', fill); setTimeout(fill, 2000);
 }
 
+// ---------------------------------------------------------------- rank v kartě hráče: aktuální, peak, kde nejvíc hardstuck, odhad (z TC/šachů)
+function renderRankBoxes() {
+  const d = window.tcData?.(); if (!d?.players) return;
+  const cards = document.querySelectorAll('#players .pcard');
+  d.players.forEach((p, i) => {
+    const card = cards[i]; if (!card) return;
+    const TT = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER'];
+    const ix = (t, r, lp) => (TT.indexOf(t) >= 7 ? 28 + TT.indexOf(t) - 7 : TT.indexOf(t) * 4 + Math.max(0, ['IV', 'III', 'II', 'I'].indexOf(r))) + (lp || 0) / 100;
+    const nm = (t, r) => t[0] + t.slice(1).toLowerCase() + (TT.indexOf(t) < 7 && r ? ' ' + r : '');
+    const J = JOURNEY[p.gameName] || {}, cur = p.solo;
+    // peak: konce sezón, op.gg top tier letos, nejvyšší LP v trackeru
+    const cand = [...(J.seasons || []).map(([s, t, r, lp]) => ({ t, r, lp, s })), ...(J.peakNow ? [{ t: J.peakNow[0], r: J.peakNow[1], lp: J.peakNow[2], s: 'S2026' }] : []), ...(p.lp || []).filter(x => TT.includes(x.tier)).map(x => ({ t: x.tier, r: x.rank, lp: x.lp, s: 'tracker' })), ...(cur ? [{ t: cur.tier, r: cur.rank, lp: cur.leaguePoints, s: 'teď' }] : [])];
+    const peak = cand.reduce((a, b) => (!a || ix(b.t, b.r, b.lp) > ix(a.t, a.r, a.lp) ? b : a), null);
+    // hardstuck: divize, ve které tracker hráče zapsal nejvíckrát (podle času), jinak nejčastější konec sezóny
+    const cnt = {}; const log = (p.lp || []).filter(x => TT.includes(x.tier)).sort((a, b) => a.t - b.t);
+    log.forEach((x, k) => { const w = k + 1 < log.length ? Math.min(7 * 864e5, log[k + 1].t - x.t) : 3600e3; const key = x.tier + '|' + x.rank; cnt[key] = (cnt[key] || 0) + w; });
+    if (!log.length) (J.seasons || []).forEach(([, t, r]) => { const key = t + '|' + r; cnt[key] = (cnt[key] || 0) + 1; });
+    const hs = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0]?.[0]?.split('|');
+    // odhad: průměr „hrál jako“ ze všech her (TC + přesnost)
+    const R = (d.games || []).map(g => tcRating(g, p.gameName)).filter(Boolean), est = R.length ? R.reduce((a, b) => a + b.idx, 0) / R.length : null;
+    const html = `<div class="rankbox"><div data-tip="Aktuální Solo/Duo rank"><small>TEĎ</small><b>${cur ? nm(cur.tier, cur.rank) + ' ' + cur.leaguePoints + ' LP' : 'unranked'}</b></div><div data-tip="${esc('Nejvýš, kam se dostal: konce sezón a letošní top tier z op.gg + nejvyšší LP, které zapsal tracker' + (peak ? ' (' + peak.s + ')' : ''))}"><small>PEAK</small><b>${peak ? nm(peak.t, peak.r) + ' ' + peak.lp + ' LP' : '—'}</b></div><div data-tip="${esc(log.length ? 'Divize, ve které ho tracker měl zapsaného nejdéle' : 'Nejčastější rank na konci sezóny')}"><small>HARDSTUCK</small><b>${hs ? nm(hs[0], hs[1]) : '—'}</b></div><div data-tip="${esc('Odhad z Cracker score a šachové přesnosti, průměr ze ' + R.length + ' her')}"><small>ODHAD (♟)</small><b>${est != null ? esc(rankName(est)) : '—'}</b></div></div>`;
+    const ex = card.querySelector('.rankbox');
+    if (ex) { if (ex.outerHTML !== html) ex.outerHTML = html; } else card.querySelector('.prank')?.insertAdjacentHTML('afterend', html);
+  });
+}
+
 // ---------------------------------------------------------------- 🐷 PRASATA NAVŽDY: každý, kdo kdy dostal Cracker score 0. Web si je pamatuje natrvalo.
 const PF_KEY = 'tc-pig-forever';
 function renderPigForever() {
@@ -1182,6 +1208,7 @@ export function initExtra() {
   initMeme67();
   initCollapsibles();
   initFastNav();
+  setInterval(renderRankBoxes, 3000); setTimeout(renderRankBoxes, 1500);
   setInterval(renderPigForever, 3000); setTimeout(renderPigForever, 2500);
   setInterval(renderJourney, 3000); setTimeout(renderJourney, 1500);
   setInterval(() => { renderChess(); renderBrain(); }, 2500); setTimeout(() => { renderChess(); renderBrain(); }, 800);
