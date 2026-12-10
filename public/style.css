@@ -202,3 +202,4 @@ body[data-page="buildy"] [data-pg]:not([data-pg="buildy"]){display:none!importan
 .rankbox small{display:block;font:11px var(--head);letter-spacing:.06em;color:var(--muted)}
 .rankbox b{font:15px var(--head);letter-spacing:.02em;white-space:nowrap}
 @media(max-width:720px){.rankbox{grid-template-columns:1fr 1fr}}
+.impchip{font:12px var(--head);background:#fff;border:2px solid var(--ink);border-radius:8px;padding:0 5px;margin-left:4px;cursor:help}
