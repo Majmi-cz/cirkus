@@ -194,3 +194,6 @@ body[data-page="buildy"] [data-pg]:not([data-pg="buildy"]){display:none!importan
 .fakerbox h3{margin:0 0 6px;font:26px var(--head);letter-spacing:.04em;color:#ffcc00}
 .fakerbox ol{margin:0;padding-left:22px;font-size:16px}
 .fakerbox .muted{color:#ddd}
+#nav a.navlive{background:#e8262b;color:#fff;border-radius:999px;padding:3px 10px;font-size:15px;animation:livepulse 1.4s ease-in-out infinite;flex:none}
+@keyframes livepulse{0%,100%{box-shadow:0 0 0 0 #e8262b88}50%{box-shadow:0 0 0 6px #e8262b00}}
+.dmgline{display:inline-block;margin-top:3px;font-size:13px;color:#6b5a4e;background:#fff3;border-left:3px solid #e8262b;padding-left:6px}

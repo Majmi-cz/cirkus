@@ -386,8 +386,9 @@ async function liveReco(p, game) {
 const hiLinks = c => { const k = String(c || '').toLowerCase().replace(/[^a-z]/g, ''); return `<div class="metarow" style="font-size:13px"><span>Další</span><a target="_blank" rel="noopener" href="https://u.gg/lol/champions/${k}/build">u.gg</a> · <a target="_blank" rel="noopener" href="https://www.mobafire.com/league-of-legends/champion/${k}">Mobafire</a> · <a target="_blank" rel="noopener" href="https://lolalytics.com/lol/${k}/build/">Lolalytics</a></div>`; };
 async function renderLive(games) {
   const box = $('live'), sec = $('livesec'); if (!box || !sec) return;
-  if (!games.length) { sec.style.display = 'none'; box.innerHTML = ''; return; }
+  if (!games.length) { sec.style.display = 'none'; box.innerHTML = ''; setLiveNav(null); return; }
   sec.style.display = '';
+  setLiveNav(games);
   const parts = [];
   for (const { game, duo } of games) {
     const ours = game.participants.find(p => duo.includes(p.puuid))?.teamId;
@@ -1096,9 +1097,21 @@ function initCollapsibles() {
 window.tcOpenSection = id => { const sec = document.getElementById(id); if (sec?.classList.contains('collapsed')) { const s = collGet(); s.delete(id); collSet(s); setColl(sec, false); } };
 
 // ---------------------------------------------------------------- rychlá navigace: okamžitý skok, klávesy 1–9/0, [ ] a T
+// 🔴 LIVE v navigaci (6. místo, klávesa 6), jen když zrovna hrajete
+function setLiveNav(games) {
+  const nav = $('nav'); if (!nav) return;
+  let a = $('navLive');
+  if (!games) { a && a.remove(); relabelKeys(); return; }
+  if (!a) { a = document.createElement('a'); a.id = 'navLive'; a.className = 'navlive'; const last = [...nav.querySelectorAll('a[data-page]')].pop(); last ? last.after(a) : nav.prepend(a); }
+  a.href = (document.body.dataset.page || 'prehled') === 'prehled' ? '#livesec' : 'index.html#livesec';
+  const mins = games.map(x => x.game?.gameStartTime ? Math.max(0, Math.floor((Date.now() - x.game.gameStartTime) / 60000)) : null).find(x => x != null);
+  a.textContent = `🔴 LIVE${mins != null ? ' ' + mins + "'" : ''}`;
+  relabelKeys();
+}
+const navKeyLinks = () => [...document.querySelectorAll('#nav a[data-page], #nav #navLive, #nav #subnav a')];
+function relabelKeys() { navKeyLinks().forEach((a, i) => { if (i < 10) { a.dataset.key = String((i + 1) % 10); a.title = `Klávesa ${(i + 1) % 10}`; } else delete a.dataset.key; }); }
 function initFastNav() {
-  const links = [...document.querySelectorAll('#nav a[data-page], #nav a[href^="#"]')];
-  links.forEach((a, i) => { if (i < 10) { a.dataset.key = String((i + 1) % 10); a.title = `Klávesa ${(i + 1) % 10}`; } });
+  relabelKeys();
   const go = id => { if (!id) return; window.tcOpenSection(id); const el = document.getElementById(id); el && el.scrollIntoView({ behavior: 'auto', block: 'start' }); history.replaceState(null, '', '#' + id); };
   document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (!a || !a.closest('#nav, #mnav, #msheet')) return; const id = a.getAttribute('href').slice(1); if (!id) return; e.preventDefault(); go(id); }, true);
   const secs = () => [...document.querySelectorAll('section.sec, #hraci')].filter(s => s.offsetParent !== null || s.getClientRects().length);
@@ -1106,7 +1119,7 @@ function initFastNav() {
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.getElementById('modal')?.classList.contains('open')) return;
     // česká klávesnice: horní řada dává ě š č ř…, proto se bere fyzická klávesa (e.code), ne znak
     const dig = (e.code || '').match(/^(?:Digit|Numpad)([0-9])$/)?.[1] ?? (/^[0-9]$/.test(e.key) ? e.key : null);
-    if (dig != null) { const a = links.find(x => x.dataset.key === dig); if (a) { e.preventDefault(); const hr = a.getAttribute('href'); hr.startsWith('#') ? go(hr.slice(1)) : a.dataset.page !== PAGE() && (location.href = hr); } }
+    if (dig != null) { const a = navKeyLinks().find(x => x.dataset.key === dig); if (a) { e.preventDefault(); const hr = a.getAttribute('href'); hr.startsWith('#') ? go(hr.slice(1)) : a.dataset.page !== PAGE() && (location.href = hr); } }
     else if (e.key === ']' || e.key === '[' || e.code === 'BracketRight' || e.code === 'BracketLeft') { const fw = e.key === ']' || (e.key !== '[' && e.code === 'BracketRight'); const ss = secs(), y = 80; let i = ss.findIndex(s => s.getBoundingClientRect().top > y + 5); if (i < 0) i = ss.length; const tgt = fw ? ss[i] : ss[Math.max(0, i - 2)]; tgt && go(tgt.id); }
     else if (e.code === 'KeyT' || e.key === 't' || e.key === 'T') scrollTo({ top: 0, behavior: 'auto' });
   });
@@ -1172,7 +1185,7 @@ export function initExtra() {
   setInterval(renderPigForever, 3000); setTimeout(renderPigForever, 2500);
   setInterval(renderJourney, 3000); setTimeout(renderJourney, 1500);
   setInterval(() => { renderChess(); renderBrain(); }, 2500); setTimeout(() => { renderChess(); renderBrain(); }, 800);
-  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st23/')).forEach(r => c.delete(r)))); } catch {}
+  try { caches.open('tc-story').then(c => c.keys().then(ks => ks.filter(r => !r.url.includes('/st24/')).forEach(r => c.delete(r)))); } catch {}
   initTips();
   if (!new URLSearchParams(location.search).has('mock')) { setTimeout(pollLive, 2500); setInterval(pollLive, 60000); }
   document.addEventListener('submit', e => { const f = e.target.closest?.('.qform'); if (f) { e.preventDefault(); addQuote(f); } });

@@ -51,6 +51,8 @@ export function analyzeCoach(match, timeline, duoPuuids) {
     const until = t + respawnMs(pid, t) + 10000;
     const o = epic.find(o => (o.killerTeamId ?? P[o.killerId]?.teamId) !== team && o.timestamp > t && o.timestamp <= until && o.monsterType !== 'HORDE');
     if (!o) return null;
+    // top bez teleportu nemá u draka co dělat: jeho smrt nahoře draka neprohrála
+    const pp = P[pid]; if (pp?.teamPosition === 'TOP' && ![pp.summoner1Id, pp.summoner2Id].includes(12) && o.monsterType === 'DRAGON' && o.monsterSubType !== 'ELDER_DRAGON') return null;
     const ours = aliveAt(team, o.timestamp), theirs = aliveAt(team === 100 ? 200 : 100, o.timestamp);
     return { o, ours, theirs, decisive: theirs > ours };
   };

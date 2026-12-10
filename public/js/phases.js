@@ -250,3 +250,42 @@ export function goodMoments(match, timeline, duoPuuids, story) {
     if (e.type === 'BUILDING_KILL' && e.teamId !== team && k && duoPuuids.includes(k.puuid) && e.buildingType === 'TOWER_BUILDING') add(e.timestamp, '🏰', 'VĚŽ', `${nm(k)} sundal věž (${(e.laneType || '').replace('_LANE', '').toLowerCase()}).`, k);
   }
 }
+
+// Přesnější timeline: ke každé špatné události, kde někdo z vás umřel, přidá kdo kolik damage dal.
+export function enrichDamage(match, timeline, duoPuuids, story) {
+  const ps = match?.info?.participants; if (!ps || !story?.narrative) return;
+  const me = ps.find(p => duoPuuids.includes(p.puuid)); if (!me) return;
+  const team = me.teamId, P = Object.fromEntries(ps.map(p => [p.participantId, p]));
+  const kills = (timeline?.info?.frames || []).flatMap(f => f.events || []).filter(e => e.type === 'CHAMPION_KILL' && P[e.victimId]?.teamId === team);
+  const clock = t => `${Math.floor(t / 60000)}:${String(Math.floor(t / 1000) % 60).padStart(2, '0')}`;
+  const toSec = x => { const [m, s] = x.split(':').map(Number); return (m * 60 + s) * 1000; };
+  const dmgLine = k => {
+    const by = {};
+    for (const d of k.victimDamageReceived || []) {
+      const p = d.participantId && P[d.participantId], key = p ? p.championName : /turret/i.test(d.name || '') ? 'věž' : null; if (!key) continue;
+      by[key] = (by[key] || 0) + (d.physicalDamage || 0) + (d.magicDamage || 0) + (d.trueDamage || 0);
+    }
+    const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).filter(([, v]) => v >= 50);
+    return top.length ? `${clock(k.timestamp)} ${P[k.victimId].championName} ← ${top.map(([n, v]) => `${n} ${Math.round(v)}`).join(' · ')}` : null;
+  };
+  for (const b of story.narrative) {
+    if (b.tone !== 'bad' || b.dmgAdded) continue;
+    const times = [...new Set([...(b.text.match(/\b\d{1,2}:\d\d\b/g) || []).map(toSec), b.t || 0])];
+    const ks = []; for (const t of times) { const k = kills.find(k => Math.abs(k.timestamp - t) < 1500 && !ks.includes(k)); k && ks.push(k); }
+    const lines = ks.slice(0, 3).map(dmgLine).filter(Boolean);
+    if (lines.length) { b.text += ` 💥 Damage: ${lines.join('; ')}${ks.length > 3 ? ' …' : ''}.`; b.dmgAdded = true; }
+  }
+}
+
+// Bez nesmyslů: top bez teleportu nemá co dělat u draka; support dostává plnou vinu.
+export function fairness(match, duoPuuids, story) {
+  const ps = match?.info?.participants; if (!ps || !story?.narrative) return;
+  const me = ps.find(p => duoPuuids.includes(p.puuid)); if (!me) return;
+  const team = me.teamId, top = ps.find(p => p.teamId === team && p.teamPosition === 'TOP'), sup = ps.find(p => p.teamId === team && p.teamPosition === 'UTILITY');
+  const key = p => (p ? (duoPuuids.includes(p.puuid) ? p.riotIdGameName : 'r:' + p.teamPosition) : null);
+  const tp = p => [p.summoner1Id, p.summoner2Id].includes(12);
+  if (top && !tp(top)) for (const b of story.narrative) {
+    if (b.who === key(top) && b.weight > 0 && /^MRTVÝ, KDYŽ SE HRÁLO O (?!ELDER).*DRAK/.test(b.title)) { b.weight = 0; b.tone = 'neutral'; b.text += ` ${top.championName} nemá teleport, takže u draka stejně nemá co dělat. Bez viny.`; }
+  }
+  if (sup) for (const b of story.narrative) if (b.who === key(sup) && b.weight > 0 && b.tone === 'bad' && !b.supBoost) { b.weight = +(b.weight * 1.5).toFixed(2); b.supBoost = true; }
+}
