@@ -283,7 +283,7 @@ export function coachHtml(g) {
   if (!c) return g.story ? '' : '<div class="coach muted">♟️ Coach rozbor se načítá z timeline…</div>';
   const gold = g.story?.gold;
   const cards = c.players.map(r => {
-    const cnt = Object.entries(GRADES).map(([k, v]) => `<div class="cnt" data-tip="${esc(v.sym + ' ' + v.label + ': ' + GRADE_DESC[k] + ' (velké číslo ty, malé lane soupeř)')}">${badge(k)}<b>${r.counts[k]}</b>${r.opp ? `<small>${r.opp.counts[k]}</small>` : ''}</div>`).join('');
+    const cnt = Object.entries(GRADES).map(([k, v]) => `<div class="cnt" data-kind="${k}" data-who="${esc(r.name)}" data-tip="${esc(v.sym + ' ' + v.label + ': ' + GRADE_DESC[k] + ' (velké číslo ty, malé lane soupeř). Klikni a skočíš na ten tah.')}">${badge(k)}<b>${r.counts[k]}</b>${r.opp ? `<small>${r.opp.counts[k]}</small>` : ''}</div>`).join('');
     const moves = r.moves.filter(m => m.kind !== 'good' || r.moves.length < 25).map(m => `<div class="move ${m.kind}" data-t="${m.t}" data-who="${esc(r.name)}"><span class="t">${m.time}</span>${badge(m.kind, m)}<div><b>${esc(m.title)}</b>${(e => (e ? ` <i class="ev ${e.d >= 0 ? 'up' : 'dn'}" data-tip="Hodnocení (gold diff týmu, 1000 g = 1 pěšec) minutu před tahem a minutu po něm">${evTxt(e.a)} → ${evTxt(e.b)}</i>` : ''))(moveEval(gold, m))}<p>${esc(m.comment)}</p>${m.better ? `<p class="better">💡 Lepší tah: ${esc(m.better)}</p>` : ''}</div></div>`).join('');
     const accCls = a => (a >= 85 ? 'a-hi' : a >= 70 ? 'a-mid' : a >= 50 ? 'a-low' : 'a-bad');
     const R = tcRating(g, r.name), RO = r.opp ? tcRating(g, r.opp.name, r.name) : null;
@@ -630,7 +630,7 @@ export function renderChess() {
       <div class="ratingrow"><div class="acc ${cls(acc)}" data-tip="Průměrná coach přesnost ze všech her"><small>PŘESNOST</small>${acc.toFixed(1)}</div>
         <div class="rating" data-tip="${esc('Průměr odhadů z jednotlivých her. ' + ratingTip({ tc: '∅', acc: '∅', base: own != null ? rankName(own) : 'lobby', lobbyTc: Math.round(tcMean(n)) }))}"><small>PRŮMĚRNĚ HRAJE JAKO</small><b>${idx != null ? esc(rankName(idx)) : '—'}</b><span>♟ ~${Math.round((elo || 1500) / 25) * 25} Elo${own != null ? ` na ${esc(rankName(own))}` : ''}${di != null ? ` · ${di > 0 ? '+' + di + ' div. nad' : di < 0 ? di + ' div. pod' : 'přesně na'} ranku ${esc(rankName(own))}` : ''}</span></div></div>
       <div class="sparkrow" data-tip="Přesnost v posledních hrách (zleva nejstarší)">${spark(chron.slice(-20).map(x => x.c.accuracy), '#81b64c')}<span>trend přesnosti</span></div>
-      <div class="cnts">${Object.entries(GRADES).map(([k, v]) => `<div class="cnt" data-tip="${esc(v.sym + ' ' + v.label + ': ' + GRADE_DESC[k])}">${badge(k)}<b>${tot[k]}</b><small>${(tot[k] / rows.length).toFixed(1)}/hra</small></div>`).join('')}</div>
+      <div class="cnts">${Object.entries(GRADES).map(([k, v]) => `<div class="cnt" data-kind="${k}" data-who="${esc(n)}" data-tip="${esc(v.sym + ' ' + v.label + ': ' + GRADE_DESC[k] + '. Klikni a skočíš na poslední takový tah.')}">${badge(k)}<b>${tot[k]}</b><small>${(tot[k] / rows.length).toFixed(1)}/hra</small></div>`).join('')}</div>
       <div class="chessfacts">
         <div><span>🛣 Lajna vs. zbytek hry</span><b>${lane != null ? Math.round(lane) : '—'} / ${late != null ? Math.round(late) : '—'}</b></div>
         <div><span>🏆 Přesnost ve výhrách / prohrách</span><b>${winAcc(true)} / ${winAcc(false)}</b></div>
@@ -649,7 +649,9 @@ export function renderChess() {
     const w = names.map(n => both.filter(g => { const [a, b] = names.map(m => g.story.coach.players.find(x => x.name === m).accuracy); return n === names[0] ? a > b : b > a; }).length);
     duel = `<div class="duel" data-tip="Ve společných hrách: kdo měl vyšší coach přesnost">♟ DUEL V DUO HRÁCH: <b>${esc(nick(names[0]))} ${w[0]}</b> : <b>${w[1]} ${esc(nick(names[1]))}</b> <span class="muted">(${both.length} her)</span></div>`;
   }
-  el.innerHTML = duel + `<div class="chessgrid">${cards}</div>` + `<div class="chessrev"><h3 class="h4">📋 GAME REVIEW HRY <select id="chessGame">${games.map(g => `<option value="${esc(g.gameId)}"${g.gameId === chessPick ? ' selected' : ''}>${new Date(g.gameCreation).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' })} ${new Date(g.gameCreation).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })} · ${g.win ? 'výhra' : 'prohra'} · ${esc(g.players.map(p => nick(p.name) + ' ' + p.champion).join(', '))}</option>`).join('')}</select></h3><div id="chessReview"></div></div>`;
+  const board = names.map(n => { const xs = games.map(g => g.story.coach.players.find(x => x.name === n)).filter(Boolean); return xs.length ? { n, acc: xs.reduce((a, b) => a + b.accuracy, 0) / xs.length } : null; }).filter(Boolean).sort((a, b) => b.acc - a.acc);
+  const faker = `<div class="fakerbox"><div class="fkgoat">🐐</div><div><h3>ŽEBŘÍČEK ŠACHOVÉHO KOUTKU</h3><ol><li><b>Faker</b> · přesnost 100 % · Elo ∞ · <span class="muted">Unkillable Demon King. Na tenhle žebříček se nikdy nepřihlásil, ale stejně je první.</span></li>${board.map(b => `<li><b>${esc(nick(b.n))}</b> · přesnost ${b.acc.toFixed(1)} % · <span class="muted">${pickR(['pracuje na tom', 'Faker se o tobě nedozví', 'cesta je dlouhá', 'aspoň v top 3', 'Elo ∞ minus hodně'])}</span></li>`).join('')}</ol></div></div>`;
+  el.innerHTML = duel + `<div class="chessgrid">${cards}</div>` + `<div class="chessrev"><h3 class="h4">📋 GAME REVIEW HRY <select id="chessGame">${games.map(g => `<option value="${esc(g.gameId)}"${g.gameId === chessPick ? ' selected' : ''}>${new Date(g.gameCreation).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric' })} ${new Date(g.gameCreation).toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })} · ${g.win ? 'výhra' : 'prohra'} · ${esc(g.players.map(p => nick(p.name) + ' ' + p.champion).join(', '))}</option>`).join('')}</select></h3><div id="chessReview"></div></div>` + faker;
   const sel = $('chessGame'), draw = () => { chessPick = sel.value; const g = games.find(x => x.gameId === chessPick) || games[0]; $('chessReview').innerHTML = g ? coachHtml(g) : ''; window.tcTips?.($('chessReview')); };
   sel.onchange = draw; draw();
 }
@@ -1110,12 +1112,61 @@ function initFastNav() {
   });
 }
 
+// ---------------------------------------------------------------- klik na počet tahů (brilliant, blunder…) skočí na ten tah
+function jumpToKind(cntEl) {
+  const kind = cntEl.dataset.kind, who = cntEl.dataset.who, card = cntEl.closest('.ccard');
+  if (card) {
+    const ms = [...card.querySelectorAll(`.move.${kind}`)]; if (!ms.length) { cntEl.classList.remove('nope'); void cntEl.offsetWidth; cntEl.classList.add('nope'); return; }
+    const i = (+cntEl.dataset.i || 0) % ms.length; cntEl.dataset.i = i + 1; const el = ms[i];
+    const det = el.closest('details'); det && (det.open = true); el.scrollIntoView({ block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); return;
+  }
+  // šachový koutek: poslední tahy toho druhu napříč hrami
+  const d = window.tcData?.(); if (!d) return;
+  const all = (d.games || []).filter(g => g.story?.coach).flatMap(g => (g.story.coach.players.find(x => x.name === who)?.moves || []).filter(m => m.kind === kind).map(m => ({ g, m }))).sort((a, b) => b.g.gameCreation - a.g.gameCreation || b.m.t - a.m.t);
+  if (!all.length) { cntEl.classList.remove('nope'); void cntEl.offsetWidth; cntEl.classList.add('nope'); return; }
+  const i = (+cntEl.dataset.i || 0) % all.length; cntEl.dataset.i = i + 1;
+  chessPick = all[i].g.gameId; const sel = $('chessGame'); if (sel) { sel.value = chessPick; sel.onchange?.(); }
+  setTimeout(() => window.jumpMove(all[i].g.gameId, who, all[i].m.t), 50);
+}
+window.jumpCoach = gid => {
+  window.jumpGame(gid);
+  let n = 0; const iv = setInterval(() => { const c = document.querySelector('#g-' + CSS.escape(gid) + ' .coach'); if (c || ++n > 100) { clearInterval(iv); c && c.scrollIntoView({ block: 'start' }); } }, 100);
+};
+function initJumpClicks() {
+  document.addEventListener('click', e => {
+    const c = e.target.closest('.cnt[data-kind]'); if (c) { e.preventDefault(); e.stopPropagation(); jumpToKind(c); return; }
+    const a = e.target.closest('.accchip'); if (a) { const g = a.closest('[id^="g-"]'); if (g) { e.stopPropagation(); e.preventDefault(); window.jumpCoach(g.id.slice(2)); } }
+  }, true);
+}
+
+// ---------------------------------------------------------------- 67 a 6.9: kdekoliv se objeví, ukáže se to
+const M67 = /(^|[^\d.,:\/])(67|6[.,]9)(?![\d]|[.,]\d)/;
+function meme67(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (!n.parentElement || n.parentElement.closest('script,style,svg,textarea,input,select,option,.m67,#modal') || !M67.test(n.nodeValue) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+  for (const n of nodes.slice(0, 200)) {
+    const m = n.nodeValue.match(M67); if (!m) continue;
+    const i = m.index + m[1].length, txt = m[2];
+    const after = n.splitText(i); after.splitText(txt.length);
+    const sp = document.createElement('span'); sp.className = 'm67'; sp.textContent = txt;
+    sp.dataset.tip = txt === '67' ? 'SIX SEVEN 🤷 (six seveeen)' : 'nice 😏';
+    after.replaceWith(sp);
+  }
+}
+function initMeme67() {
+  let t = null; const run = () => { t = null; ['.main', '.side'].forEach(q => { const r = document.querySelector(q); r && meme67(r); }); };
+  new MutationObserver(() => { t || (t = setTimeout(run, 600)); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  setTimeout(run, 2000);
+}
+
 export function initExtra() {
   window.openReport = openReport2;
   initMobileNav();
   initSideFill();
   initPlaylists();
   initPages();
+  initJumpClicks();
+  initMeme67();
   initCollapsibles();
   initFastNav();
   setInterval(renderPigForever, 3000); setTimeout(renderPigForever, 2500);

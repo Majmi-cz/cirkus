@@ -182,3 +182,15 @@ body[data-page="buildy"] [data-pg]:not([data-pg="buildy"]){display:none!importan
 .chessrev{margin-top:18px}
 .chessrev h3{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 #chessGame{font:15px var(--body);border:3px solid var(--ink);border-radius:10px;padding:4px 8px;max-width:100%}
+/* 67 meme, skoky na tahy, Faker */
+.m67{display:inline-block;color:#ff2d8a;font-weight:700;animation:m67 1.2s ease-in-out infinite;cursor:help}
+@keyframes m67{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-2px) rotate(-6deg)}75%{transform:translateY(1px) rotate(6deg)}}
+.cnt[data-kind]{cursor:pointer;transition:transform .1s}
+.cnt[data-kind]:hover{transform:translateY(-2px)}
+.cnt.nope{animation:shake .4s 1}
+.accchip{cursor:pointer}
+.fakerbox{display:flex;gap:16px;align-items:center;margin-top:22px;background:linear-gradient(135deg,#e2012d,#1a1110);color:#fff;border:4px solid var(--ink);border-radius:18px;padding:14px 18px;box-shadow:6px 6px 0 var(--ink)}
+.fkgoat{font-size:72px;line-height:1;animation:m67 2s ease-in-out infinite}
+.fakerbox h3{margin:0 0 6px;font:26px var(--head);letter-spacing:.04em;color:#ffcc00}
+.fakerbox ol{margin:0;padding-left:22px;font-size:16px}
+.fakerbox .muted{color:#ddd}
